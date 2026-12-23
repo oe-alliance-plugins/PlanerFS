@@ -1,5 +1,5 @@
 <!--for class PFS_show_card_List -->
-<screen name="show_card_List7" title= "" position="center,center" size="560,440">
+<screen name="show_card_List7" title="" position="center,center" size="600,480" resolution="1280,720">
 	<eLabel name="red" position="5,5" size="8,40" backgroundColor="red" zPosition="1" />
 	<eLabel name="green" position="145,5" size="8,40" backgroundColor="green" zPosition="1" />
 	<eLabel name="yellow" position="285,5" size="8,40" backgroundColor="yellow" zPosition="1" />
@@ -8,18 +8,18 @@
 	<widget name="key_green" position="160,10" zPosition="1" size="140,24" valign="center" halign="left" font="Regular;21" transparent="1" foregroundColor="white" shadowColor="black" shadowOffset="-1,-1" />
 	<widget name="key_yellow" position="300,10" zPosition="1" size="140,24" valign="center" halign="left" font="Regular;21" transparent="1" foregroundColor="white" shadowColor="black" shadowOffset="-1,-1" />
 	<widget name="key_blue" position="440,10" zPosition="1" size="140,24" valign="center" halign="left" font="Regular;21" transparent="1" foregroundColor="white" shadowColor="black" shadowOffset="-1,-1" />
-	<widget source="name_listlabel" render="Listbox" position="20,55" size="460,420" scrollbarMode="showOnDemand" foregroundColor="#000000" backgroundColor="#C0D7FF" enableWrapAround="1" >
+	<widget source="name_listlabel" render="Listbox" position="10,50" size="460,420" scrollbarMode="showOnDemand" foregroundColor="#000000" backgroundColor="#C0D7FF" enableWrapAround="1" >
 		<convert type="TemplatedMultiContent">
 			{"templates":
 				{"default": (30,
 					[
-					MultiContentEntryText(pos = (10, 3), size = (300, 28), font=0, flags = RT_HALIGN_LEFT|RT_VALIGN_CENTER, text = 0),
+					MultiContentEntryText(pos=(10, 0), size=(440, 30), font=0, flags = RT_HALIGN_LEFT|RT_VALIGN_CENTER, text = 0),
 					],True),
 				},	"fonts": [gFont("Regular", 22),gFont("Regular", 28)], "itemHeight": 30
 			}
 		</convert>
 	</widget>
-	<widget name="filter_background" position="490,55" size="65,420" font="Regular;22" foregroundColor="#000000" backgroundColor="#C0D7FF" />
+	<widget name="filter_background" position="490,50" size="70,420" font="Regular;22" foregroundColor="#000000" backgroundColor="#C0D7FF" />
 	<widget name="d0" position="490,55" 	size="65,25" zPosition="3" font="Regular;20" halign="center" valign="center" backgroundColor="#C6E0F3" />
 	<widget name="d1" position="492,85" 	size="25,25" zPosition="3" font="Regular;22" halign="center" valign="center" backgroundColor="#000000" />
 	<widget name="d2" position="492,112" 	size="25,25" zPosition="3" font="Regular;22" halign="center" valign="center" backgroundColor="#000000" />

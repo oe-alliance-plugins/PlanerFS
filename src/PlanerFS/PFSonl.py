@@ -1,12 +1,6 @@
-# PYTHON IMPORTS
-from configparser import ConfigParser
-from os import remove
-from os.path import exists, join
-
 # ENIGMA IMPORTS
-from enigma import getDesktop
 from Components.ActionMap import ActionMap, NumberActionMap
-from Components.config import getConfigListEntry, ConfigText, NoSave, ConfigSelection
+from Components.config import ConfigSelection, ConfigText, NoSave, getConfigListEntry
 from Components.ConfigList import ConfigListScreen
 from Components.Label import Label
 from Screens.MessageBox import MessageBox
@@ -14,212 +8,137 @@ from Screens.Screen import Screen
 from Screens.VirtualKeyBoard import VirtualKeyBoard
 
 # PLUGIN IMPORTS
-from . import CONFIGPATH, CONFIGFILE, PLUGINPATH, _  # for localized messages
+from . import _, loadSkin  # for localized messages
+from .PFSimport import download, inBackground, onlineFile, readOnline, writeOnline
+from .routines import removeOnline
+from .settings import Settings
+
+NAME, URL, ACTIVE, CALENDAR = range(4)
 
 
 class PlanerFSonline_files(Screen, ConfigListScreen):
-	skindatei = join(PLUGINPATH, "skin/%s/PFSconf.xml" % ("fHD" if getDesktop(0).size().width() > 1300 else "HD"))
-	with open(skindatei) as tmpskin:
-		skin = tmpskin.read()
-
+	# the list of the online calendars, closes with True if it was changed
 	def __init__(self, session):
-		self.path = join(CONFIGPATH, "PlanerFS_online.txt")
-		self.cals_dir = "/tmp/"
-		configparser = ConfigParser()
-		if exists(CONFIGFILE):
-			configparser.read(CONFIGFILE)
-			if configparser.has_section("settings"):
-				if configparser.has_option("settings", "cals_dir"):
-					self.cals_dir = str(configparser.get("settings", "cals_dir"))
-				if configparser.has_option("settings", "dat_dir"):
-					path2 = str(configparser.get("settings", "dat_dir")) + 'PlanerFS_online.txt'
-					if exists(path2):
-						self.path = path2
-		self.error = None
-		self.list = []
-		check_list = []
-		self.onl_list2 = []
-		self.index = ("", 9)
-		if exists(self.path):
-			with open(self.path, 'r') as fp:
-				conf_lines = fp.readlines()
-			for x in conf_lines:
-				x = x.strip()
-				fail = 0
-				if len(x):
-					aktiv = ""
-					if x[0] == "#":
-						x = x[1:]
-						aktiv = "#"
-					split = x.partition('=')
-					kalnum = 1
-					if len(split) == 3:
-						try:
-							kt = split[2].rpartition("=")  # .strip())
-							kalnum = int(kt[2].strip())
-							if kalnum < 0 or kalnum > 2:
-								kalnum = 1
-							url = kt[0].strip()
-						except Exception:
-							kalnum = 1
-							url = split[2].strip()
-						if url and "name = url" not in x:
-							name = split[0].strip()
-							if name in check_list:
-								fail = 1
-							check_list.append(split[0].strip())
-							self.onl_list2.append((name, url, aktiv, fail, kalnum))
-		self.altliste = self.onl_list2
+		self.skin = loadSkin("PFSconf")
+		settings = Settings()
+		self.folder = settings["cals_dir"]
+		self.path = onlineFile(settings)
+		self.entries = readOnline(self.path)
+		self.before = [list(x) for x in self.entries]
 		Screen.__init__(self, session)
 		self.skinName = "PFSconf"
-		ConfigListScreen.__init__(self, [], session=session, on_change=self.err)
+		ConfigListScreen.__init__(self, [], session=session)
 		self["key_red"] = Label(_("Cancel"))
 		self["key_green"] = Label(_("Save"))
 		self["key_yellow"] = Label(_("delete"))
 		self["key_blue"] = Label(_("new"))
-		self["help"] = Label("")  # (_("OK for editing, key 1 for activating/deactivating"))
-		self["actions"] = ActionMap(["SetupActions", "ColorActions", "DirectionActions", "HelpActions"],
-				{
-					"cancel": self.keyCancel,
-					"ok": self.press_ok,
-					"yellow": self.delet,
-					"blue": self.new,
-					"green": self.keySave,
-					"red": self.keyCancel,
-					'left': self.kn,
-					'right': self.kn,
-				}, -2
-		)
-		self["numactions"] = NumberActionMap(["InputActions"], {"1": self.keyNumberGlobal, }, -1)
-		if self.err not in self["config"].onSelectionChanged:
-			self["config"].onSelectionChanged.append(self.err)
-		self.reloadList()
+		self["help"] = Label("")
+		self["actions"] = ActionMap(["SetupActions", "ColorActions"], {
+			"cancel": self.keyCancel,
+			"ok": self.editText,
+			"yellow": self.delete,
+			"blue": self.newEntry,
+			"green": self.keySave,
+			"red": self.keyCancel,
+			"left": self.switchCalendar,
+			"right": self.switchCalendar,
+		}, -2)
+		self["numactions"] = NumberActionMap(["InputActions"], {"1": self.switchActive}, -1)
+		self["config"].onSelectionChanged.append(self.showHelp)
+		self.onClose.append(self.cleanup)
 		self.setTitle("PlanerFS: " + _("online-calendars"))
+		self.showList()
 
-	def keyNumberGlobal(self, number):
-		en = self["config"].getCurrent()[3]
-		if en in self.onl_list2:
-			index = self.onl_list2.index(en)
-			if en[2] == "#":
-				en = (en[0], en[1], "", en[3], en[4])
-			else:
-				en = (en[0], en[1], "#", en[3], en[4])
-			self.onl_list2[index] = en
-			self.reloadList()
+	def cleanup(self):
+		self["config"].onSelectionChanged.remove(self.showHelp)
 
-	def kn(self):
-		if self["config"].getCurrent()[2] == 3:
-			en = self["config"].getCurrent()[3]
-			if en in self.onl_list2:
-				index = self.onl_list2.index(en)
-				knt = "1"
-				if en[4] == "1":
-					knt = "2"
-				self.onl_list2[index] = (en[0], en[1], en[2], en[3], knt)
-				self.reloadList()
+	def current(self):  # (entry, field), the empty lines have none
+		current = self["config"].getCurrent()
+		return (current[2], current[3]) if current and len(current) > 3 else (None, None)
 
-	def new(self):
-		self.index = ("new", 1)
-		self.press_ok()
-
-	def delet(self):
-		rt = self["config"].getCurrent()
-		if rt and len(rt) > 2 and rt[3] in self.onl_list2:
-			nam = str(rt[3][4]) + str(rt[3][0])
-			self.onl_list2.remove(rt[3])
-			remove(self.cals_dir + nam + ".ics")
-			self.reloadList()
-
-	def press_ok(self, ans=None):
-		if self.index[0] == "new":
-			text1 = "new name"
-		else:
-			self.cur = self["config"].getCurrent()
-			self.cur = self.cur and self.cur[1]
-			if self["config"].getCurrent()[3] in self.onl_list2:
-				self.index = (self.onl_list2.index(self["config"].getCurrent()[3]), self["config"].getCurrent()[2])
-			text1 = str(self.cur.value)
-		self.session.openWithCallback(self.texteingabeFinished, VirtualKeyBoard, title=_("Enter Text"), text=text1)
-
-	def texteingabeFinished(self, ret):
-		if ret:
-			self.error = None
-			ret = ret.strip()
-			if self.index[0] != "new":
-				en = self["config"].getCurrent()[3]
-				aktiv = en[2]
-			else:
-				en = (ret, "new url", "", 0, 1)
-				aktiv = ""
-			if ret[0] == "#":
-				ret = ret[1:]
-				aktiv = "#"
-			if en in self.onl_list2 or self.index[0] == "new":
-				namefail = 0
-				if self.index[1] == 1:
-					if not len(ret) or ret == "new name":
-						namefail = 1
-					else:
-						for x in self.onl_list2:
-							if x[0] == ret and x[1] != en[1]:
-								namefail = 1
-					if namefail:
-						self.session.openWithCallback(self.press_ok, MessageBox, _("Name already exists or not allowed"), MessageBox.TYPE_ERROR)
-					else:
-						en = (ret, en[1], aktiv, en[3])
-				elif self.index[1] == 2:
-					en = (en[0], ret, en[2], en[3], en[4])
-				if namefail == 0:
-					if self.index[0] == "new":
-						self.onl_list2.append((ret, "new url", aktiv, 0, 1))
-					else:
-						self.onl_list2[int(self.index[0])] = en
-					self.reloadList()
-
-	def reloadList(self):
-		liste = []
-		for x in self.onl_list2:
-			tl = "name (inactiv)" if x[2] == "#" else "name"
-			liste.extend((
-				getConfigListEntry(tl, NoSave(ConfigText(default=x[0], fixed_size=False)), 1, x),
-				getConfigListEntry("", NoSave(ConfigText(default=x[1], fixed_size=False)), 2, x),
-				getConfigListEntry("zeige in Kalender", NoSave(ConfigSelection(choices=[("1", 1), ("2", 2)], default=x[4])), 3, x),
+	def showList(self):
+		lines = []
+		for entry in self.entries:
+			name = _("Name") if entry[ACTIVE] else _("Name") + " (" + _("inactive") + ")"
+			lines += [
+				getConfigListEntry(name, NoSave(ConfigText(default=entry[NAME], fixed_size=False)), entry, NAME),
+				getConfigListEntry("URL", NoSave(ConfigText(default=entry[URL], fixed_size=False)), entry, URL),
+				getConfigListEntry(_("Show in calendar"), NoSave(ConfigSelection(choices=[("1", "1"), ("2", "2")], default=str(entry[CALENDAR]))), entry, CALENDAR),
 				getConfigListEntry(""),
-			))
-		self.list = liste
-		self["config"].setList(self.list)
+			]
+		self["config"].setList(lines)
+		self.showHelp()
 
-	def err(self):
-		txt = ""
-		cur = self["config"].getCurrent()[2]
-		if self.error:
-			txt = self.error
-		else:
-			if cur == 2 and self["config"].getCurrent()[3][1] == "new url":
-				txt = _("not a valid URL!")
-			elif cur == 1 or cur == 2:
-				txt = _("Press OK for Edit, Press 1 for aktivate/deaktivate")
-		self["help"].setText(txt)
+	def showHelp(self):
+		entry, field = self.current()
+		text = ""
+		if field == URL and "://" not in entry[URL]:
+			text = _("not a valid URL!")
+		elif field in (NAME, URL):
+			text = _("Press OK to edit, press 1 to activate/deactivate")
+		self["help"].setText(text)
 
-	def cancelConfirm(self, result):
-		if result:
-			self.close()
+	def switchActive(self, number=None):
+		entry = self.current()[0]
+		if entry:
+			entry[ACTIVE] = not entry[ACTIVE]
+			self.showList()
+
+	def switchCalendar(self):
+		entry, field = self.current()
+		if field == CALENDAR:
+			entry[CALENDAR] = 3 - entry[CALENDAR]
+			self.showList()
+
+	def delete(self):
+		entry = self.current()[0]
+		if entry:
+			self.entries.remove(entry)
+			self.showList()
+
+	def newEntry(self):
+		self.askText(["", "https://", True, 1], NAME)
+
+	def editText(self):
+		entry, field = self.current()
+		if field in (NAME, URL):
+			self.askText(entry, field)
+
+	def askText(self, entry, field):
+		def back(text):
+			text = (text or "").strip()
+			if not text:
+				return
+			if field == NAME:
+				if any(x is not entry and x[NAME] == text for x in self.entries) or any(x in text for x in "=#/"):
+					self.session.open(MessageBox, _("Name already exists or not allowed"), MessageBox.TYPE_ERROR)
+					return
+				if not entry[NAME]:
+					self.entries.append(entry)
+			entry[field] = text
+			self.showList()
+
+		self.session.openWithCallback(back, VirtualKeyBoard, title=_("Enter Text"), text=entry[field])
 
 	def keyCancel(self):
-		self.session.openWithCallback(self.cancelConfirm, MessageBox, _("Really close without saving settings?"), MessageBox.TYPE_YESNO)
+		if self.entries == self.before:
+			self.close(False)
+		else:
+			self.session.openWithCallback(self.cancelConfirmed, MessageBox, _("Really close without saving settings?"), MessageBox.TYPE_YESNO)
+
+	def cancelConfirmed(self, answer):
+		if answer:
+			self.close(False)
 
 	def keySave(self):
-		save_list = ["#internetadressen fuer online-Kalender\n", "# Aufbau:\n", "#    name = url\n", "#sample (delete # / entferne #) :\n"]
-		for x in self.onl_list2:
-			save_list.append(x[2] + x[0] + " = " + str(x[1]) + " = " + str(x[4]) + "\n")
-			if x[2] == "#":
-				remove(self.cals_dir + str(x[0]) + ".ics")
-		self.okSave(save_list)
-
-	def okSave(self, liste):
-		with open(self.path, "w") as f:
-			f.writelines(liste)
-		if self.altliste != self.onl_list2:
-			from PFSimport import online_import
-			online_import().run(self.path, None, True)
-		self.close()
+		entries = [x for x in self.entries if "://" in x[URL]]
+		writeOnline(self.path, entries)
+		files = {x[NAME]: x[CALENDAR] for x in entries if x[ACTIVE]}
+		for entry in self.before + entries:  # the files of deleted, renamed and switched off calendars
+			removeOnline(entry[NAME], self.folder, files.get(entry[NAME]))
+		if entries == self.before:
+			self.close(False)
+		else:
+			self["help"].setText(_("Please wait..."))
+			self["actions"].setEnabled(False)
+			inBackground(lambda loaded, errors: self.close(True), download, entries)

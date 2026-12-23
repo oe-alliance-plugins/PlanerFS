@@ -1,5 +1,5 @@
 ######################################
-# PlanerFS (beginn 24.10.2010)       #
+# PlanerFS (started 24.10.2010)      #
 #                                    #
 #   Enigma2 Plugin                   #
 #                                    #
@@ -8,363 +8,200 @@
 ######################################
 
 # PYTHON IMPORTS
-from configparser import ConfigParser
-from datetime import datetime, timedelta
-from os import listdir, system, makedirs
+from datetime import date, datetime, timedelta
+from os import makedirs
 from os.path import exists, join
-from pickle import dump
-from time import localtime, time, strftime
+from shutil import copyfile
+from time import strftime, time
 
 # ENIGMA IMPORTS
 from enigma import eTimer
 from Components.config import config
 from Plugins.Plugin import PluginDescriptor
-from Screens.MessageBox import MessageBox
-from Screens.Standby import inStandby
 from Screens import Standby
-from Tools.Directories import copyfile, fileExists
+from Screens.MessageBox import MessageBox
 from Tools.Notifications import AddNotification, AddNotificationWithCallback
 
 # PLUGIN IMPORTS
-from . import CONFIGPATH, CONFIGFILE, PLUGINPATH, ICSFILE, VCFFILE, ONLINETEXT, VERSION, _  # for localized messages
-from .timer import Timer_dats
-from .routines import schicht
+# Only what the reminders need: this file is loaded at every start of the receiver, the screens when they are opened.
+from . import CONFIGPATH, ERRORLOG, ICSFILE, PLUGINPATH, VCFFILE, _, __version__  # for localized messages
+from .routines import calendarFiles, isSchoolHolidays, shiftDays, writeError
+from .settings import Settings, saveSettings
 from .termin import TerminList
-from .PFSanzeige import startscreen8
-from .PFSCards import PFS_show_card_List7
-from .PFSimport import online_import
-from .PFSpaint import mspFS_paint
-from .PFSwe import PFS_show_we
-from .PlanerFS import PlanerFS7
+from .timer import Timer_dats
 
-txt = "VERSION: %s\n" % VERSION
 try:
-	from Plugins.Extensions.LCD4linux.module import L4Lelement  # noqa F401
-	L4L = True
+	from Plugins.Extensions.LCD4linux.module import L4Lelement
+	MyElements = L4Lelement()
 except Exception:
-	L4L = None
-	txt += "No L4L\n"
+	MyElements = None
 
-if not exists(CONFIGPATH):
-	makedirs(CONFIGPATH)
-if not fileExists(ICSFILE):
-	copyfile(join(PLUGINPATH, "sample.ics"), ICSFILE)
-if not fileExists(VCFFILE):
-	copyfile(join(PLUGINPATH, "sample.vcf"), VCFFILE)
-conf = {
-	"ext_menu": "True",
-	"startscreen_plus": "True",
-	"version": "",
-	"plfs_list": "",
-	"timer_on": "On",
-	"akt_intv": "24",
-	"startanzeige2": "systemstart",
-	"timestartstandby": "No",
-	"kalender_art": "Gregorian",
-	"vorschaum": "3",
-	"starttime": "None",
-	"autosync": "No",
-	"sec_file": "none",
-	"cal_menu": "1",
-	"adr_menu": "1",
-	"l4l_on": "Yes",
-	"l4l_lcd": "1",
-	"l4l_screen": "1",
-	"l4l_font": "40",
-	"l_ferien": "0",
-	"ferien": "0",
-	"schicht_send_url": "None",
-	"dat_dir": CONFIGPATH,
-	"cals_dir": "/tmp/",
-	"categories": "Keine,Geburtstag,Feiertag,Jahrestag,Hochzeitstag,Keine,Keine,Keine,Keine,Keine",
-	"cat_color_list": "#00008B,#D2691E,#006400,#696969,#FFD700,#000000,#B22222,#8B8878,#CD0000,#00868B,#f0f8ff,#ff4500,#20343c4f,#deb887,#228B22,#5F9EA0,#DC143C,#F0F8FF,#EEC900",
-	"z_liste": "0,1,0,1,1,0,0,0,0,0",
-}
-systemstart = 0
-display_size = None
-l4l_sets = [1, 1, 40]
-plfstimer_list = []
-plfs_list = []
-configparser = ConfigParser()
-if exists(CONFIGFILE):
-	configparser.read(CONFIGFILE)
-	if configparser.has_section("settings"):
-		l1 = configparser.items("settings")
-		for k, v in l1:
-			if k == "l4l_lcd":
-				l4l_sets[0] = int(v)
-			elif k == "l4l_screen":
-				l4l_sets[1] = int(v)
-			elif k == "l4l_font":
-				l4l_sets[2] = int(v)
-			elif k == "date_dir":
-				conf["dat_dir"] = v if v.endswith("/") else "%s/" % v
-			else:
-				conf[k] = v
-		if str(conf["version"]) != VERSION:
-			configparser.read(CONFIGFILE)
-			configparser.set("settings", "version", VERSION)
-			conf["version"] = VERSION
-			with open(CONFIGFILE, "w") as file1:
-				configparser.write(file1)
-else:
-	datei = open(CONFIGFILE, "w")
-	configparser.add_section("settings")
-	for k, v in conf.items():
-		configparser.set("settings", k, v)
-	configparser.write(datei)
-	datei.close()
-onl_lines = []
-if exists(ONLINETEXT):
-	with open(ONLINETEXT, 'r') as fp:
-		onl_lines = fp.readlines()
-else:
-	with open(ONLINETEXT, "w") as fp:
-		fp.write("# Internetadressen fuer online-Kalender\n# Aufbau:\n# name = url = calendarNr\n##sample (delete # / entferne #):\n")
-		fp.write("\nFeiertage_Germany = https://calendar.google.com/calendar/ical/de.german%23holiday%40group.v.calendar.google.com/public/basic.ics\n")
-time_timer = Timer_dats(None, None, None)
-global akt_intv
-if int(conf["akt_intv"]):
-	akt_intv = int(conf["akt_intv"])
-	if akt_intv > 1440:
-		akt_intv = 1440
-	akt_intv = akt_intv * 60
-else:
-	akt_intv = 0
-cal_menu = conf["cal_menu"]
-adr_menu = conf["adr_menu"]
-startscreen_plus = conf["startscreen_plus"]
+plfs_list = []  # the coming events, see termin.TerminList
+TIMEISSET = 1383701983  # An earlier time: the receiver has not got its time yet.
 
 
-class einlesen:
-	def __init__(self, r=False):
-		if r:
-			global plfstimer_list
-			global plfs_list
-			fer = None
-			if str(conf["l_ferien"]) != "0":
-				fer = (conf["ferien"], conf["l_ferien"])
-			termine = []
-			timer = []
-			schichten = []
-			erg = 1
-			if conf["autosync"] == "Yes":
-				path = ONLINETEXT
-				if conf["dat_dir"] != CONFIGPATH and exists(conf["dat_dir"] + "PlanerFS_online.txt"):
-					path = conf["dat_dir"] + "PlanerFS_online.txt"
-				erg = online_import().run(path, fer, True)
-				if erg == 0 and not inStandby:
-					AddNotification(MessageBox, "PlanerFS\n" + _("Error: at least one external file could not be loaded!"), type=MessageBox.TYPE_ERROR, timeout=30)
-			files = []
-			if conf["kalender_art"] != "Off":
-				files.append("kalender")
-			if conf["sec_file"] != "" and conf["sec_file"] != _("none") and exists(conf["sec_file"]):
-				files.append(conf["sec_file"])
-			if exists(conf["dat_dir"]):
-				for cal_file in listdir(conf["dat_dir"]):
-					n1 = conf["dat_dir"] + cal_file
-					if cal_file.endswith(".ics") and n1 not in files:
-						files.append(n1)
-			if conf["cals_dir"] != conf["dat_dir"] and exists(conf["cals_dir"]):
-				for cal_file in listdir(conf["cals_dir"]):
-					if cal_file.endswith(".ics"):
-						if (not cal_file.startswith("1ferien") or not cal_file.startswith("2ferien")) or conf["l_ferien"]:
-							files.append(conf["cals_dir"] + cal_file)
-			fileliste = []
-			if len(files):
-				for file1 in files:
-					if file1 not in fileliste and exists(file1):
-						fileliste.append(file1)
-						TL = TerminList()
-						l2 = TL.getlists(file1, 0)
-						termine.extend(l2[0])
-						timer.extend(l2[1])
-						if len(l2) == 4:
-							schichten.extend(l2[3])
-			if erg and str(conf["schicht_send_url"]) and len(schichten):
-				schicht1 = schicht().parseSchicht(schichten, "export1")
-				nl2 = ""
-				if schicht1 and len(schicht1):
-					anz = len(schicht1)
-					for i2 in range(anz):
-						sh1 = schicht1[i2]
-						nt = sh1[1].replace(" ", "%20")
-						if nt is None or nt == "":
-							nt = "frei"
-						nl2 += sh1[3].strftime('%d.%m.%Y') + "," + nt + ";"
-				opt = ' -O /dev/null'
-				ur = str(conf["schicht_send_url"]) + nl2
-				com = 'wget "' + ur + '"' + opt
-				f = open("/tmp/schicht", "w")
-				f.write(strftime("%d.%m.%y %H:%M:%S", localtime()) + " send schichtdaten\n")
-				f.close()
-				system(com)
-			if L4L is not None and len(schichten):
-				mspFS_paint(schichten)
-			if len(termine):
-				termine.sort(key=lambda x: x[9])
-			plfstimer_list = timer
-			plfs_list = termine
+def prepareFiles():
+	makedirs(CONFIGPATH, exist_ok=True)
+	for name, path in (("sample.ics", ICSFILE), ("sample.vcf", VCFFILE)):
+		if not exists(path):
+			copyfile(join(PLUGINPATH, name), path)
+	if Settings()["version"] != __version__:
+		saveSettings({"version": __version__})
+	with open(ERRORLOG, "w", encoding="utf-8") as f:
+		f.write(f"VERSION: {__version__}\n")
+
+
+def sendShifts(url, shifts):
+	from requests import RequestException, get
+	days = shiftDays(shifts, date.today() - timedelta(1), 20)
+	text = "".join(f"{x[3].strftime('%d.%m.%Y')},{(x[1] or 'frei').replace(' ', '%20')};" for x in days)
+	try:
+		get(url + text, timeout=15)
+		error = None
+	except RequestException as err:
+		error = str(err)
+	if error:
+		writeError("schicht_send_url", error)
+	with open("/tmp/schicht", "w", encoding="utf-8") as f:
+		f.write(strftime("%d.%m.%y %H:%M:%S") + " send schichtdaten\n")
+	return int(not error), int(bool(error))
 
 
 class Termin_Timer:
+	# reads the events regularly, for the start screen, the reminders and the LCD
 	def __init__(self):
 		self.session = None
-		self.erstmal = 0
-		self.aktual_timer = eTimer()
-		self.startzeit_timer = None
-		self.display_timer = None
-		self.MyElements = None
-		self.pfsstandby = False
+		self.reminders = Timer_dats()
+		self.updateTimer = eTimer()
+		self.updateTimer.callback.append(self.aktual)
+		self.waitTimer = eTimer()
+		self.waitTimer.callback.append(self.start)
+		self.clockTimer = eTimer()
+		self.clockTimer.callback.append(self.showAtTime)
+		self.lcdTimer = eTimer()
+		self.lcdTimer.callback.append(self.showLCD)
+		self.shown = False
 
-	def saveSession(self, session):
-		self.session = session
+	def start(self, session=None):
+		self.session = session or self.session
+		if time() < TIMEISSET:
+			self.waitTimer.startLongTimer(2)
+			return
+		self.aktual()
+		config.misc.standbyCounter.addNotifier(self.standbyStarted, initial_call=False)
 
-	def standby_on(self):
-		if inStandby:
-			self.pfsstandby = False
-			Standby.inStandby.onHide.append(self.Days)
+	def aktual(self, sync=True):
+		# sync: load the online calendars before
+		if sync and Settings()["autosync"] == "Yes":
+			from .PFSimport import inBackground, updateOnline
+			inBackground(self.loaded, updateOnline)
 		else:
-			if not self.pfsstandby:
-				self.pfsstandby = True
-				config.misc.standbyCounter.addNotifier(self.standby_start, initial_call=False)
+			self.read()
 
-	def standby_start(self, configElement):
-		self.pfsstandby = False
-		if self.standby_check_timer1:
-			self.standby_check_timer1.startLongTimer(60)
+	def loaded(self, loaded, errors):
+		if errors and not Standby.inStandby:
+			AddNotification(MessageBox, "PlanerFS\n" + _("Error: at least one external file could not be loaded!"), type=MessageBox.TYPE_ERROR, timeout=30)
+		self.read(loaded or not errors)
 
-	def Starter(self):
-		if time() < 1383701983:
-			self.sttimer = eTimer()
-			self.sttimer.timeout.get().append(self.datecheck)
-			self.sttimer.startLongTimer(2)
-		else:
-			self.Starter2()
+	def read(self, online=True):
+		global plfs_list
+		settings = Settings()
+		events, reminders, shifts = readLists(settings)
+		plfs_list = events
+		self.reminders.startTimer(self.session, reminders if settings["timer_on"] == "On" else [])
+		url = settings["schicht_send_url"]
+		if online and shifts and "://" in url:
+			from .PFSimport import inBackground
+			inBackground(lambda loaded, errors: None, sendShifts, url, shifts)
+		if MyElements:
+			if shifts:
+				from .PFSpaint import paintShifts
+				paintShifts(MyElements, shifts)
+			self.showLCD()
+		self.startTimers(settings)
+		if not self.shown:
+			self.shown = True
+			if "systemstart" in settings["startanzeige2"]:
+				self.showStart()
 
-	def datecheck(self):
-		if time() < 1383701983:
-			self.sttimer = eTimer()
-			self.sttimer.timeout.get().append(self.datecheck)
-			self.sttimer.startLongTimer(2)
-		else:
-			self.Starter2()
+	def startTimers(self, settings):
+		# The lists hold the next 24 hours, so they are always read again at midnight.
+		now = datetime.now()
+		midnight = datetime.combine(now.date() + timedelta(1), datetime.min.time())
+		seconds = int((midnight - now).total_seconds()) + 2
+		interval = settings.number("akt_intv") * 60
+		self.updateTimer.startLongTimer(min(seconds, interval) if interval else seconds)
+		self.clockTimer.stop()
+		if "time" in settings["startanzeige2"]:
+			try:
+				hour, minute = (int(x) for x in settings["starttime"].split(":"))
+				start = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+			except ValueError:
+				return
+			if start > now:  # The time of tomorrow is set at midnight.
+				self.clockTimer.startLongTimer(int((start - now).total_seconds()) + 1)
 
-	def Starter2(self):
-		start_s = conf["startanzeige2"].replace("(idle)", "")
-		global systemstart
-		self.standby_check_timer1 = None
-		if self.startzeit_timer:
-			self.startzeit_timer.stop()
-			self.startzeit_timer = None
-		self.run_timer = None
-		if not exists(ICSFILE):
-			with open(ICSFILE, "w") as f:
-				f.write("BEGIN:VCALENDAR\nMETHOD:PUBLISH\nPRODID: -EnigmaII-Plugin / PlanerFS " + conf["version"] + "\nVERSION:2.0")
-				f.write("\nEND:VCALENDAR")
-		einlesen(True)
-		if akt_intv > 0:
-			self.aktual_timer.timeout.get().append(self.aktual)
-			self.aktual_timer.startLongTimer(akt_intv)
-		if conf["timer_on"] == "On" and len(plfstimer_list):
-			global time_timer
-			time_timer = Timer_dats(None, None, None)
-			time_timer.startTimer(self.session, plfstimer_list, None)
-		if start_s != "None" and "time" in start_s:
-			st = conf["starttime"].strip().split(':')
-			sek = ((int(st[0]) * 60) + int(st[1]))  # stunde
-			now = [x for x in localtime()]
-			sek2 = ((now[3] * 60) + now[4])
-			start = (sek - sek2) * 60
-			self.startzeit_timer = eTimer()
-			self.startzeit_timer.timeout.get().append(self.Days1)
-			if start < 0:
-				start = start + 86400
-			elif start < 20:
-				start = 86400 - start
-			self.startzeit_timer.startLongTimer(start)
-		if "systemstart" in start_s and systemstart == 0:
-			self.Days()
-			systemstart = 1
-		if "standby" in start_s:
-			self.standby_check_timer1 = eTimer()
-			self.standby_check_timer1.timeout.get().append(self.standby_on)
-			self.standby_check_timer1.startLongTimer(60)
-			self.standby_on()
-		if L4L is not None and conf["l4l_on"] == "Yes":
-			self.l4l()
+	def standbyStarted(self, configElement):
+		if "standby" in Settings()["startanzeige2"] and Standby.inStandby:
+			Standby.inStandby.onClose.append(self.showStart)
 
-	def Days1(self):
-		if inStandby:
-			if conf["timestartstandby"] == "Yes" and conf["startanzeige2"] != "standby and time":
-				Standby.inStandby.onHide.append(self.Days)
-		else:
-			self.Days()
+	def showAtTime(self):
+		if not Standby.inStandby:
+			self.showStart()
+		elif Settings()["timestartstandby"] == "Yes" and "standby" not in Settings()["startanzeige2"]:
+			Standby.inStandby.onClose.append(self.showStart)
 
-	def Days(self):
-		if self.standby_check_timer1:
-			self.standby_check_timer1.startLongTimer(60)
-		if len(plfs_list):
-			AddNotificationWithCallback(check_re, startscreen8, plfs_list, conf["version"])
+	def showStart(self):
+		if plfs_list:
+			from .PFSanzeige import startscreen8
+			AddNotificationWithCallback(openCalendar, startscreen8, plfs_list, __version__)
 
-	def aktual(self):
-		einlesen(True)
-		if str(conf["timer_on"]) == "On":
-			time_timer.restart(self.session, plfstimer_list, None)
-		if L4L and conf["l4l_on"] == "Yes":
-			self.l4l()
-		z = datetime.today()
-		end = datetime(z.year, z.month, z.day, 0, 0, 2) + timedelta(1)
-		diff = end - z
-		next2 = diff.seconds
-		if next2 > akt_intv and akt_intv > 0:
-			next2 = akt_intv
-		self.aktual_timer.startLongTimer(next2)
-
-	def l4l(self):
-		global L4L
-		global display_size
-		if self.MyElements is None and L4L is not None:
-			self.display_timer = eTimer()
-			self.display_timer.timeout.get().append(self.l4l)
-			if self.MyElements is None:
-				from Plugins.Extensions.LCD4linux.module import L4Lelement
-				self.MyElements = L4Lelement()
-			if display_size is not None and display_size > 0:
-				if self.display_timer:
-					self.display_timer.stop()
-					self.display_timer = None
-				if len(plfs_list) > 0:
-					from .PFSl4l import PFS_l4l
-					PFS_l4l(plfs_list, l4l_sets, conf["vorschaum"], display_size)
-			else:
-				display_size = self.MyElements.getResolution(l4l_sets[0])[1]
-				self.display_timer.startLongTimer(2)
+	def showLCD(self):
+		settings = Settings()
+		if settings["l4l_on"] == "Yes":
+			height = MyElements.getResolution(settings.number("l4l_lcd"))[1]
+			if height > 0:
+				from .PFSl4l import PFS_l4l
+				PFS_l4l(MyElements, plfs_list, height)
+			else:  # LCD4Linux is not ready
+				self.lcdTimer.startLongTimer(10)
 
 
-if len(txt):
-	with open("/tmp/PlanerFS-Errors.txt", "w") as f:
-		f.write(txt)
-	txt = ""
+def readLists(settings):
+	files = [x for x in calendarFiles(settings["dat_dir"], settings["cals_dir"], settings["sec_file"]) if settings.number("l_ferien") or not isSchoolHolidays(x)]
+	if settings["kalender_art"] != "Off":
+		files.insert(0, "kalender")
+	lists = ([], [], [])
+	for path in files:
+		for x, new in zip(lists, TerminList().getlists(path, settings["timer_on"] == "On")):
+			x.extend(new)
+	lists[0].sort(key=lambda x: x[9])
+	return lists
+
+
+prepareFiles()
 t_timer = Termin_Timer()
 
 
 def uebersicht(session, **kwargs):
-	einlesen(True)
-	session.openWithCallback(check_re, startscreen8, plfs_list, VERSION)
+	from .PFSanzeige import startscreen8
+	session.openWithCallback(openCalendar, startscreen8, readLists(Settings())[0], __version__)
 
 
 def main(session, **kwargs):
-	session.openWithCallback(check_re, PlanerFS7)
+	from .PlanerFS import PlanerFS7
+	session.openWithCallback(openCalendar, PlanerFS7)
 
 
-def check_re(session=None, *args):
+def openCalendar(session=None, *args):
+	# after the start screen, and after new settings
 	if session and args:
 		main(session)
 
 
 def adress(session, **kwargs):
-	session.open(PFS_show_card_List7, None, VERSION)
+	from .PFSCards import PFS_show_card_List7
+	session.open(PFS_show_card_List7)
 
 
 def adress_menu(menuid, **kwargs):
@@ -373,55 +210,50 @@ def adress_menu(menuid, **kwargs):
 	return []
 
 
-def pfs_wecker(session, **kwargs):
-	session.open(PFS_show_we)
-
-
-def pfs_wecker2(**kwargs):
-	begin = -1
-	if len(plfstimer_list) and exists(ICSFILE):
-		TL = TerminList()
-		l2 = TL.getlists(ICSFILE, 1)
-		tim_list = l2[1]
-		tim_list.sort(key=lambda x: x[10])
-		for x in tim_list:
-			if x[10] + (config.recording.margin_before.value * 60) > time():
-				dump(x, open("/media/hdd/plfs_dstart", "wb"), 1)
-				begin = x[10] + (config.recording.margin_before.value * 60) + (x[11] * 60)
-				break
-	return begin
-
-
 def calen_menu(menuid, **kwargs):
 	if menuid == "mainmenu":
-		return [(_("PlanerFS"), main, "PlanerFS", 57)]
+		return [("PlanerFS", main, "PlanerFS", 57)]
 	return []
 
 
-def autostart(**kwargs):
-	if "session" in kwargs:
-		session = kwargs["session"]
-		t_timer.saveSession(session)
-	t_timer.Starter()
+def pfs_wecker(session, **kwargs):
+	from .PFSwe import PFS_show_we
+	session.open(PFS_show_we)
+
+
+def wakeupTime(**kwargs):
+	# the next timer of the own calendar, for the start from deep standby
+	if Settings()["timer_on"] == "On" and exists(ICSFILE):
+		times = [x[10] for x in TerminList().getlists(ICSFILE)[1] if x[10] > time()]
+		if times:
+			return int(min(times))
+	return -1
+
+
+def autostart(session=None, **kwargs):
+	if session:
+		t_timer.start(session)
 
 
 def Plugins(**kwargs):
-	pfc_list = [PluginDescriptor.WHERE_PLUGINMENU]
-	pfa_list = [PluginDescriptor.WHERE_PLUGINMENU]
-	if cal_menu == 2 or cal_menu == 4:
-		pfc_list.append(PluginDescriptor.WHERE_EXTENSIONSMENU)
-	if adr_menu == 2 or adr_menu == 4:
-		pfa_list.append(PluginDescriptor.WHERE_EXTENSIONSMENU)
-	liste = [
-		PluginDescriptor(where=[PluginDescriptor.WHERE_SESSIONSTART], fnc=autostart, wakeupfnc=pfs_wecker2),
-		PluginDescriptor(name="PlanerFS", where=pfc_list, icon="PlanerFS.png", description=_("Schedule appointments, view events"), fnc=main),
-		PluginDescriptor(name=_("PlanerFS address book"), description=_("addresses and phone numbers search, find, manage, and more"), where=pfa_list, icon="PlanerFS_adr.png", fnc=adress),
+	settings = Settings()
+
+	def places(menu):
+		return [PluginDescriptor.WHERE_PLUGINMENU] + ([PluginDescriptor.WHERE_EXTENSIONSMENU] if menu in (2, 4) else [])
+
+	cal_menu = settings.number("cal_menu")
+	adr_menu = settings.number("adr_menu")
+	plugins = [
+		PluginDescriptor(where=[PluginDescriptor.WHERE_SESSIONSTART], fnc=autostart, wakeupfnc=wakeupTime),
+		PluginDescriptor(name="PlanerFS", where=places(cal_menu), icon="PlanerFS.png", description=_("Schedule appointments, view events"), fnc=main),
+		PluginDescriptor(name=_("PlanerFS alarm clock"), description=_("Alarm timer"), where=[PluginDescriptor.WHERE_PLUGINMENU, PluginDescriptor.WHERE_EXTENSIONSMENU], icon="PlanerFS.png", fnc=pfs_wecker),
 	]
-	if startscreen_plus == "True":
-		liste.append(PluginDescriptor(name=_("PlanerFS overview"), where=pfc_list, icon="PlanerFS.png", description=_("Show start screen with overview"), fnc=uebersicht))
-	if cal_menu == 3 or cal_menu == 4:
-		liste.append(PluginDescriptor(name="PlanerFS", where=PluginDescriptor.WHERE_MENU, fnc=calen_menu))
-	if adr_menu == 3 or adr_menu == 4:
-		liste.append(PluginDescriptor(name="PlanerFS address book", where=PluginDescriptor.WHERE_MENU, fnc=adress_menu))
-	liste.append(PluginDescriptor(name="PlanerFS alarm clock", where=PluginDescriptor.WHERE_EXTENSIONSMENU, fnc=pfs_wecker))
-	return liste
+	if settings["startscreen_plus"] == "True":
+		plugins.append(PluginDescriptor(name=_("PlanerFS overview"), where=places(cal_menu), icon="PlanerFS.png", description=_("Show start screen with overview"), fnc=uebersicht))
+	if cal_menu in (3, 4):
+		plugins.append(PluginDescriptor(name="PlanerFS", where=PluginDescriptor.WHERE_MENU, fnc=calen_menu))
+	if settings.number("adr_on"):
+		plugins.append(PluginDescriptor(name=_("PlanerFS address book"), description=_("Search, find and manage addresses and phone numbers"), where=places(adr_menu), icon="PlanerFS_adr.png", fnc=adress))
+		if adr_menu in (3, 4):
+			plugins.append(PluginDescriptor(name=_("PlanerFS address book"), where=PluginDescriptor.WHERE_MENU, fnc=adress_menu))
+	return plugins

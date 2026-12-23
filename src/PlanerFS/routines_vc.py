@@ -1,196 +1,132 @@
 # PYTHON IMPORTS
-from re import compile
+from os.path import exists
+from re import match, split, sub
+from unicodedata import normalize
 
 # PLUGIN IMPORTS
-from . import _  # for localized messages
+from . import VCFFILE, _  # for localized messages
 
 
-class Cards_parse():
-#		mask['N2']=compile(r"^N;.*:(.*).*")
-	def parseCards(self, lines, index=None):
-		mask = {}
-		zus_list = []
-		detail_list = None
-		mask['N'] = compile(r"^N(.*).*")
-		mask['FN'] = compile(r"^FN:(.*)")
-		mask['ADR'] = compile(r"^ADR;.*:(.*).*")
-		mask['MAIL'] = compile(r"^EMAIL;.*:(.*).*")
-		mask['BDAY'] = compile(r"^BDAY:(.*).*")
-		mask['TEL'] = compile(r"^TEL;.*:(.*).*")
-		mask['NICKNAME'] = compile(r"^NICKNAME:(.*).*")
-		mask['PHOTO'] = compile(r"^PHOTO;(.*).*")
-		mask['LABEL'] = compile(r"^LABEL;(.*).*")
-		mask['MAILER'] = compile(r"^MAILER:(.*).*")
-		mask['TZ'] = compile(r"^TZ;(.*).*")
-		mask['GEO'] = compile(r"^GEO:(.*).*")
-		mask['TITLE'] = compile(r"^TITLE:(.*).*")
-		mask['ROLE'] = compile(r"^ROLE:(.*).*")
-		mask['LOGO'] = compile(r"^LOGO;(.*).*")
-		mask['AGENT'] = compile(r"^AGENT;(.*).*")
-		mask['ORG'] = compile(r"^ORG:(.*).*")
-		mask['CATEGORIES'] = compile(r"^CATEGORIES:(.*).*")
-		mask['NOTE'] = compile(r"^NOTE:(.*).*")
-		mask['PRODID'] = compile(r"^PRODID:(.*).*")
-		mask['REV'] = compile(r"^REV:(.*).*")
-		mask['SORT-STRING'] = compile(r"^SORT-STRING:(.*).*")
-		mask['SOUND'] = compile(r"^SOUND;(.*).*")
-		mask['UID'] = compile(r"^UID:(.*).*")
-		mask['URL'] = compile(r"^URL:(.*).*")
-		mask['VERSION'] = compile(r"^VERSION:(.*).*")
-		mask['CLASS'] = compile(r"^CLASS:(.*).*")
-		mask['KEY'] = compile(r"^KEY;(.*).*")
-		mask['NOTE'] = compile(r"^NOTE;(.*).*")
-		count = list(range(1, len(lines)))
-		for i in count:
-			data = lines[i]
-			if data.startswith(' '):
-				lines[i - 1] = lines[i - 1].strip('\r\n') + lines[i].lstrip()
-				del lines[i]
-				count.insert(i, i)
-				count.pop()
-		fn = ["FN", ""]
-		n = ["N", ""]
-		mail = ["EMAIL;PREF;INTERNET", " "]
-		bday = ["BDAY", "0-1-1"]
-		tel_list = []
-		adr_home = ["ADR;HOME", ";;;;;;"]
-		adr_work = ["ADR;WORK", ";;;;;;"]
-		jpg = ("", "", "")
-		tel_n = 1
-		notiz = ""
-		sortname = ""
-		for line in lines:
-			if mask['N'].match(line):
-				a = mask['N'].match(line).group(0).split(":")
-				n = (a[0], a[1].strip('\r\n').strip())
-				sortname = n[1].replace("ä", "ae").replace("Ä", "ae").replace("ö", "Oe").replace("Ö", "oe").replace("ü", "ue").replace("Ü", "ue")
-			elif mask['FN'].match(line):
-				summary = mask['FN'].match(line).group(1)
-				summary = str(summary.strip('\r\n').strip())
-				a = mask['FN'].match(line).group(0).split(":")
-				fn = (a[0], summary)
-			elif mask['NOTE'].match(line):
-				summary = mask['NOTE'].match(line).group(1)
-				summary = str(summary.strip('\r\n').strip())
-				a = mask['NOTE'].match(line).group(0).split(":")
-				notiz = (a[0], summary)
-			elif mask['ADR'].match(line):
-				if "HOME" in mask['ADR'].match(line).group(0).upper():
-					a = mask['ADR'].match(line).group(0).split(":")
-					if len(a[1]) > 2:
-						adr_home = (a[0], a[1].strip('\r\n'))
-				elif "WORK" in mask['ADR'].match(line).group(0).upper():
-					a = mask['ADR'].match(line).group(0).split(":")
-					adr_work = (a[0], a[1].strip('\r\n'))
-			elif mask['MAIL'].match(line):
-				a = mask['MAIL'].match(line).group(0).split(":")
-				mail = (a[0], a[1].strip('\r\n').strip())
-			elif mask['BDAY'].match(line):
-				#f=open("/tmp/bit","a")
-				a2 = "0-1-1"
-				a = mask['BDAY'].match(line).group(0).split(":")
-				#f.write(str(a)+"\n")
-				if len(a[1].split("-")) < 2:
-					if len(a[1]) > 7:
-						b = a[1].strip('\r\n').strip()
-						a2 = str(b[0:4]) + "-" + str(b[4:6]) + "-" + str(b[6:8])
-				else:
-					b = a[1].split("-")
-					#f.write("b: "+str(b)+"\n")
-					if len(b) == 3:
-						a2 = str(b[0]) + "-" + str(b[1]) + "-" + str(b[2])
-				bday = (a[0], a2)
-			elif mask['PHOTO'].match(line):
-				a2 = mask['PHOTO'].match(line).group(0).split(":")
-				#f.write(a2[0]+"\n")
-				if "jpg" in a2[0].lower() or "jpeg" in a2[0].lower():
-					jpg = (a2[0], a2[1], "jpg")
-				elif "png" in a2[0].lower():
-					jpg = (a2[0], a2[1], "png")
-				elif "bmp" in a2[0].lower():
-					jpg = (a2[0], a2[1], "bmp")
-				else:
-					jpg = ("", "", "")
-			elif mask['TEL'].match(line):
-				a_tel = mask['TEL'].match(line).group(0).split(":")
-				#f=open("/tmp/tel2.txt","a")
-				#f.write("a_tel:"+str(a_tel)+"\n")
-				#f.write("a_tel 0:"+str(a_tel[0].upper())+"\n")
-				if "HOME" in a_tel[0].upper():
-					tel_list.append((_("HOME"), a_tel[0], a_tel[1].strip('\r\n').strip()))
-				elif "CELL" in a_tel[0].upper():
-					tel_list.append((_("MOBIL"), a_tel[0], a_tel[1].strip('\r\n').strip()))
-				elif "WORK" in a_tel[0].upper():
-					tel_list.append((_("WORK"), a_tel[0], a_tel[1].strip('\r\n').strip()))
-				elif "FAX" in a_tel[0].upper():
-					tel_list.append((a_tel[0], a_tel[0], a_tel[1].strip('\r\n').strip()))
-				elif "MSG" in a_tel[0].upper():
-					tel_list.append((a_tel[0], a_tel[0], a_tel[1].strip('\r\n').strip()))
-				elif "PAGER" in a_tel[0].upper():
-					tel_list.append((a_tel[0], a_tel[0], a_tel[1].strip('\r\n').strip()))
-				elif "BBS" in a_tel[0].upper():
-					tel_list.append((a_tel[0], a_tel[0], a_tel[1].strip('\r\n').strip()))
-				elif "MODEM" in a_tel[0].upper():
-					tel_list.append((a_tel[0], a_tel[0], a_tel[1].strip('\r\n').strip()))
-				else:
-					tel_list.append(("Tel. " + str(tel_n), a_tel[0], a_tel[1].strip('\r\n').strip()))
-				tel_n += 1
+def clean(text):
+	return sub(r"\\([,;\\])", r"\1", sub(r"\\[nN]", ", ", text)).strip()
 
+
+class Card:
+	# The properties of a vCard as [header, value]. Those that the plugin does not know are kept as they are.
+	def __init__(self, props=None):
+		self.props = [["VERSION", "3.0"]] if props is None else props
+
+	def kind(self, header):  # item1.TEL;TYPE=HOME -> TEL
+		return header.split(";")[0].split(".")[-1].upper()
+
+	def all(self, kind):
+		return [x for x in self.props if self.kind(x[0]) == kind]
+
+	def find(self, kind, part=""):
+		for x in self.all(kind):
+			if part in x[0].upper():
+				return x
+		return None
+
+	def text(self, kind):
+		prop = self.find(kind)
+		return clean(prop[1]) if prop else ""
+
+	def set(self, kind, value, header=None, part=""):
+		prop = self.find(kind, part)
+		if prop:
+			if value:
+				prop[1] = value
 			else:
-				zus_list.append(line)
+				self.props.remove(prop)
+		elif value:
+			self.props.append([header or kind, value])
 
-#			elif mask['NICKNAME'].match(line):
-#				NICKNAME=mask['NICKNAME'].match(line).group(0)#.split(":")
-#                                #NICKNAME = (a[0],a[1])
-#
-#			elif mask['PHOTO'].match(line):
-#				PHOTO = mask['PHOTO'].match(line).group(0)
-#			elif mask['LABEL'].match(line):
-#				LABEL = mask['LABEL'].match(line).group(0)
-#			elif mask['MAILER'].match(line):
-#				MAILER = mask['MAILER'].match(line).group(0)
-#			elif mask['TZ'].match(line):
-#				TZ = mask['TZ'].match(line).group(0)
-#			elif mask['GEO'].match(line):
-#				GEO = mask['GEO'].match(line).group(0)
-#			elif mask['TITLE'].match(line):
-#				TITLE = mask['TITLE'].match(line).group(0)
-#			elif mask['ROLE'].match(line):
-#				ROLE = mask['ROLE'].match(line).group(0)
-#			elif mask['LOGO'].match(line):
-#				LOGO = mask['LOGO'].match(line).group(0)
-#			elif mask['AGENT'].match(line):
-#				AGENT = mask['AGENT'].match(line).group(0)
-#			elif mask['ORG'].match(line):
-#				ORG = str(mask['ORG'].match(line))#.group(0)
-#			elif mask['CATEGORIES'].match(line):
-#				CATEGORIES = mask['CATEGORIES'].match(line).group(0)
-#			elif mask['NOTE'].match(line):
-#				NOTE = mask['NOTE'].match(line).group(0)
-#			elif mask['PRODID'].match(line):
-#				PRODID = mask['PRODID'].match(line).group(0)
-#			elif mask['REV'].match(line):
-#				REV = mask['REV'].match(line).group(0)
-#			elif mask['SORT-STRING'].match(line):
-#				SORTTRING = mask['SORT-STRING'].match(line).group(0)
-#			elif mask['SOUND'].match(line):
-#				SOUND = mask['SOUND'].match(line).group(0)
-#			elif mask['UID'].match(line):
-#				UID = mask['UID'].match(line).group(0)
-#			elif mask['URL'].match(line):
-#				URL = mask['URL'].match(line).group(0)
-#			elif mask['VERSION'].match(line):
-#				VERSION = str(mask['VERSION'].match(line))#.group(0)
-#			elif mask['CLASS'].match(line):
-#				CLASS = mask['CLASS'].match(line).group(0)
-#			elif mask['KEY'].match(line):
-#				KEY = mask['KEY'].match(line).group(0)
+	def name(self):
+		return self.text("FN") or self.label()
 
-			# ext_list=(NICKNAME,PHOTO,LABEL,MAILER,TZ,GEO,TITLE,ROLE,LOGO,AGENT,ORG,CATEGORIES,NOTE,PRODID,REV,SORTSTRING,SOUND,VERSION,UID,URL,CLASS,KEY)
-			#if not len(n):
-			#   n=n2
-			#   sortname=sortname2
-			detail_list = (index, n, fn, adr_home, adr_work, mail, bday, tel_list, zus_list, sortname, jpg, notiz)
+	def label(self):  # N:Doe;John;;; -> Doe, John
+		prop = self.find("N")
+		parts = [clean(x) for x in split(r"(?<!\\);", prop[1])] if prop else []
+		return ", ".join(x for x in parts if x) or self.text("FN")
 
-		#f.write(str(zus_list)+"\n")
-		return detail_list
+	def sortName(self):  # without accents: an umlaut is in the list of its letter
+		return "".join(x for x in normalize("NFKD", self.label().lower()) if x.isalnum() or x == " ")
+
+	def address(self, part):  # 7 parts: post office box, extension, street, city, region, zip code, country
+		prop = self.find("ADR", part)
+		if prop is None and part == "HOME":
+			prop = next((x for x in self.all("ADR") if "WORK" not in x[0].upper()), None)
+		parts = [clean(x) for x in split(r"(?<!\\);", prop[1])] if prop else []
+		return (parts + [""] * 7)[:7]
+
+	def setAddress(self, part, parts):
+		if part == "HOME" and self.find("ADR", part) is None:
+			prop = next((x for x in self.all("ADR") if "WORK" not in x[0].upper()), None)
+			if prop:
+				prop[0] += ";HOME"
+		self.set("ADR", ";".join(x.replace(";", "\\;") for x in parts) if any(parts) else "", f"ADR;{part}", part)
+
+	def birthday(self):  # (year, month, day) or None
+		found = match(r"(\d{4})-?(\d{1,2})-?(\d{1,2})", self.text("BDAY"))
+		return tuple(int(x) for x in found.groups()) if found and int(found.group(1)) else None
+
+	def phones(self):  # [(label, number, property)]
+		phones = []
+		for prop in self.all("TEL"):
+			header = prop[0].upper()
+			label = next((text for part, text in (("HOME", _("HOME")), ("CELL", _("MOBILE")), ("WORK", _("WORK"))) if part in header), f"Tel. {len(phones) + 1}")
+			if "FAX" in header:
+				label += " Fax"
+			phones.append((label, clean(prop[1]), prop))
+		return phones
+
+	def photo(self):  # (file extension, base64 text) or None
+		prop = self.find("PHOTO")
+		if prop:
+			head = f"{prop[0].lower()}{prop[1][:40].lower()}"
+			for kind, extension in (("jpeg", "jpg"), ("jpg", "jpg"), ("png", "png"), ("bmp", "bmp")):
+				if kind in head:
+					return extension, prop[1].split("base64,")[-1]
+		return None
+
+	def lines(self):
+		lines = ["BEGIN:VCARD"]
+		for header, value in self.props:
+			if self.kind(header) == "PHOTO":
+				lines.append(f"{header}:")
+				lines.extend(f" {value[x:x + 74]}" for x in range(0, len(value), 74))
+				if self.find("VERSION") is None or self.text("VERSION") == "2.1":
+					lines.append("")  # the end of a base64 text in vCard 2.1
+			else:
+				lines.append(f"{header}:{value}")
+		return lines + ["END:VCARD"]
+
+
+def readCards(path=VCFFILE):
+	if not exists(path):
+		return []
+	with open(path, "rb") as f:
+		data = f.read()
+	try:
+		text = data.decode("utf-8-sig")
+	except UnicodeDecodeError:
+		text = data.decode("latin-1")
+	cards = []
+	props = None
+	for line in sub(r"\r?\n[ \t]", "", text).splitlines():
+		if line.upper().startswith("BEGIN:VCARD"):
+			props = []
+		elif line.upper().startswith("END:VCARD"):
+			if props:
+				cards.append(Card(props))
+			props = None
+		elif props is not None and ":" in line:
+			props.append(line.split(":", 1))
+	return sorted(cards, key=Card.sortName)
+
+
+def writeCards(cards):
+	text = "".join(f"{line}\n" for card in cards for line in card.lines())
+	with open(VCFFILE, "w", encoding="utf-8") as f:
+		f.write(text)

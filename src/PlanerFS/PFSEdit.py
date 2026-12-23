@@ -1,497 +1,243 @@
 # PYTHON IMPORTS
-from configparser import ConfigParser
-from datetime import datetime, timedelta
-from os.path import exists
-from re import match
-from time import localtime, mktime, strftime, strptime
+from datetime import date, datetime, time as clock, timedelta
+from time import time
 
 # ENIGMA IMPORTS
 from Components.ActionMap import ActionMap
-from Components.config import getConfigListEntry, ConfigInteger, ConfigText, ConfigClock, ConfigSelection, ConfigNumber, ConfigSequence, NoSave
+from Components.config import ConfigClock, ConfigInteger, ConfigSelection, ConfigSequence, ConfigText, NoSave, getConfigListEntry
 from Components.ConfigList import ConfigListScreen
 from Components.Label import Label
 from Components.Sources.StaticText import StaticText
-from Components.SystemInfo import SystemInfo
-from Screens.Screen import Screen
 from Screens.ChoiceBox import ChoiceBox
+from Screens.MessageBox import MessageBox
+from Screens.Screen import Screen
 from Screens.VirtualKeyBoard import VirtualKeyBoard
 
 # PLUGIN IMPORTS
-from . import CONFIGFILE, _  # for localized messages
+from . import ICSNAME, _  # for localized messages
+from .routines import WEEKDAYS
+from .settings import Settings
+
+LINEBREAK = "<tr>"  # in the texts, their input has only one line
 
 
 class PFS_edit_Termin(ConfigListScreen, Screen):
+	# closes with the event (see Rules.parseComponent), with (None, True) to delete it or without anything
+	def __init__(self, session, event=None, calendar=ICSNAME, day=None):
+		self.event = event
+		self.calendar = calendar
+		start = event[2] if event else datetime.combine(day or date.today(), clock(0))
+		end = event[3] if event else start
+		self.rule = event[5] if event else None
+		alert = event[15] if event else None
+		yesNo = [("Yes", _("Yes")), ("No", _("No"))]
 
-	def __init__(self, session, altdat=None, eigen_num=0, newdat=None):
-		self.hauptliste = eigen_num
-		self.fname = "PlanerFS.ics"
-		if eigen_num == 3:
-			self.fname = "PlanerFS2.ics"
-		categor = (_("None"))
-		if exists(CONFIGFILE):
-			configparser = ConfigParser()
-			configparser.read(CONFIGFILE)
-			if configparser.has_option("settings", "categories"):
-				categor = configparser.get("settings", "categories")
-		self.categor = categor.split(",")
-		if "timer" not in self.categor:
-			self.categor.append("timer")
-		self.altdat = altdat
-		self.ind_nr = None
-		self.timer = 0
-		if self.altdat:
-			if self.altdat[2] == "TIMER":
-				self.timer = 1
-			elif self.altdat[5] == "DISPLAY":
-				self.timer = 0
-				self.terminaction = "Yes"
-			else:
-				self.timer = 0
-				self.terminaction = "No"
-		self.terminart_liste = [(0, _("Simple event")), (2, _("Event by Rules")), (1, _("Timer")), (3, _("Timer by Rules"))]
-		self.termin_freq_liste = [("YEARLY", _("YEARLY")), ("MONTHLY", _("MONTHLY")), ("monthly backward", _("monthly backward")), ("WEEKLY", _("WEEKLY")), ("DAILY", _("DAILY"))]
-		self.termin_wiederholung_liste = [(0, _("never")), (1, _("by date")), (2, _("after count"))]
-		self.now = tuple(x for x in localtime())
-		self.oldtime = [self.now[2], self.now[1], self.now[0]]
-		if newdat:
-			self.oldtime = [newdat[0], newdat[1], newdat[2]]
-		lim_1 = [(1, 31), (1, 12), (1900, 2999)]
-		self.termin_end = mktime(self.now)
-		self.terminart = NoSave(ConfigSelection(choices=self.terminart_liste, default=self.timer))
-		self.uebernahme = True
-		self.termin_id = None
-		self.termin_wiederholung = NoSave(ConfigSelection(choices=self.termin_wiederholung_liste, default=0))
-		self.termintext = NoSave(ConfigText(default=_("Event-text"), fixed_size=False))
-		self.location = NoSave(ConfigText(default="", fixed_size=False))
-		self.terminDESCRIPTION = NoSave(ConfigText(default=_("Description"), fixed_size=False))
-		self.termin_start_date = NoSave(ConfigSequence(seperator=".", limits=lim_1, default=self.oldtime))
-		self.end_date = NoSave(ConfigSequence(seperator=".", limits=lim_1, default=self.oldtime))
-		self.termin_cat = NoSave(ConfigText(default=(""), fixed_size=False))
-		self.timer_cat = NoSave(ConfigSelection(choices=[("unique", _("unique")), ("repeat", _("repeat"))], default="repeat"))
-		self.ganztag = NoSave(ConfigSelection(choices=[("Yes", _("Yes")), ("No", _("No"))], default="Yes"))
-		self.rule_set = NoSave(ConfigSelection(choices=[(1, _("Yes")), (0, _("No"))], default=0))
-		self.termin_freq = NoSave(ConfigSelection(choices=self.termin_freq_liste, default="YEARLY"))
-		self.termin_interval = NoSave(ConfigNumber(default=1))
-		self.termin_count = NoSave(ConfigInteger(default=0, limits=(0, 999)))
-		self.termin_byMonth = NoSave(ConfigInteger(default=0, limits=(0, 12)))
-		self.termin_byMonthday = NoSave(ConfigInteger(default=0, limits=(0, 31)))
-		self.termin_untilDate = NoSave(ConfigSequence(seperator=".", limits=lim_1, default=self.oldtime))
-		self.termin_byDay = NoSave(ConfigNumber(default=0))
-		self.termin_byYearday = NoSave(ConfigInteger(default=0, limits=(0, 365)))
-		self.terminbyWeekno = NoSave(ConfigInteger(default=0, limits=(0, 52)))
-		self.terminbyWeekst = None  # ToDo NoSave(ConfigInteger(default=?, limits=(?, ??)))
-		self.terminaction = NoSave(ConfigSelection(choices=[("Yes", _("Yes")), ("No", _("No"))], default="Yes"))
-		if SystemInfo["DeepstandbySupport"]:
-			self.terminaktiv = NoSave(ConfigSelection(choices=[("on", _("when on")), ("sb", _("on and standby(Idle)")), ("dsb", _("on, standby(Idle) and deepstandby")), ("no_activ", _("No"))], default="on"))
-		else:
-			self.terminaktiv = NoSave(ConfigSelection(choices=[("on", _("when on")), ("sb", _("on and standby(Idle)")), ("no_activ", _("No"))], default="on"))
-		soundliste = [("File", _("File")), ("Off", _("Off")), ("radio", _("radio"))]
-		self.startvol = NoSave(ConfigInteger(default=10, limits=(0, 95)))
-		self.maxvol = NoSave(ConfigInteger(default=100, limits=(5, 100)))
-		self.terminsound = NoSave(ConfigSelection(choices=soundliste, default="Off"))
-		t1 = mktime((self.now[0], self.now[1], self.now[2], self.now[3], self.now[4], 0, 0, 0, -1))
-		t2 = t1  # mktime((self.now[0], self.now[1], self.now[2], self.now[4], self.now[4], 0, 0, 0, -1))
-		self.terminTime = NoSave(ConfigClock(default=t1))
-		self.terminTimeEnd = NoSave(ConfigClock(default=t2))
-		self.vaDisplay = NoSave(ConfigSelection(choices=[(1, _("Yes")), (0, _("No"))], default=0))
-		self.vaRel = NoSave(ConfigSelection(choices=[(1, _("Yes")), (0, _("No"))], default=0))
-		self.vaTxt = NoSave(ConfigText(default="", fixed_size=False))
-		self.vaTriggerT = NoSave(ConfigSelection(choices=[("D", _("Days")), ("H", _("Hours")), ("M", _("Minutes"))], default="M"))
-		self.vaRTrigger = NoSave(ConfigInteger(default=0, limits=(0, 365)))
-		self.vaTTrigger1 = NoSave(ConfigSequence(seperator=".", limits=lim_1, default=self.oldtime))
-		self.vaTTrigger2 = NoSave(ConfigClock(default=t1))
+		def text(value):
+			return NoSave(ConfigText(default=value.replace("\\n", LINEBREAK).replace("\n", LINEBREAK), fixed_size=False))
+
+		def number(value, highest):
+			return NoSave(ConfigInteger(default=min(int(value or 0), highest), limits=(0, highest)))
+
+		def choice(choices, value):
+			return NoSave(ConfigSelection(choices=choices, default=value))
+
+		def dateElement(value):
+			return NoSave(ConfigSequence(seperator=".", limits=[(1, 31), (1, 12), (1900, 2999)], default=[value.day, value.month, value.year]))
+
+		allDay = event is None or event[12] == "ganztag"
+		now = time()
+		self.title_ = text(event[0] if event else _("Event-text"))
+		self.description = text(event[6] or "" if event else _("Description"))
+		self.category = text((event[1] or "").strip() if event else "")
+		self.location = text(event[13] if event else "")
+		self.startDate = dateElement(start)
+		self.endDate = dateElement(end)
+		self.allDay = choice(yesNo, "Yes" if allDay else "No")
+		self.startTime = NoSave(ConfigClock(default=now if allDay else start.timestamp()))
+		self.endTime = NoSave(ConfigClock(default=now if allDay else end.timestamp()))
+		self.useRule = choice([("1", _("Yes")), ("0", _("No"))], "1" if self.rule else "0")
+		rule = self.rule or ("YEARLY", 1) + (None,) * 11
+		monthday = int(rule[3][0]) if rule[3] else 0
+		self.frequency = choice([("YEARLY", _("YEARLY")), ("MONTHLY", _("MONTHLY")), ("monthly backward", _("monthly backward")), ("WEEKLY", _("WEEKLY")), ("DAILY", _("DAILY"))],
+			"monthly backward" if monthday < 0 and rule[0] == "MONTHLY" else rule[0])
+		self.interval = number(rule[1] or 1, 999)
+		self.month = number(rule[2][0] if rule[2] else 0, 12)
+		self.monthday = number(abs(monthday), 31)
+		self.weekdays = number("".join(str(WEEKDAYS.index(x[-2:]) + 1) for x in rule[7] or []), 7777777)  # 1MO is the first Monday
+		self.ending = choice([("0", _("never")), ("1", _("by date")), ("2", _("after count"))], "1" if rule[4] else "2" if rule[11] else "0")
+		self.until = dateElement(rule[4] or start)
+		self.count = number(rule[11], 999)
+		self.ruleBefore = self.ruleValues()
+		self.onStart = choice(yesNo, "No" if event and event[16] else "Yes")
+		self.alert = choice([("1", _("Yes")), ("0", _("No"))], "1" if alert or event and event[4] == "DISPLAY" else "0")
+		self.alertText = text(alert[1] if alert else "")
+		self.alertFixed = choice([("1", _("Yes")), ("0", _("No"))], "1" if alert and not alert[2] else "0")
+		alertDay = alert[0] if alert and not alert[2] else start
+		self.alertDate = dateElement(alertDay)
+		self.alertTime = NoSave(ConfigClock(default=now if allDay and not alert else alertDay.timestamp()))
+		self.alertNumber = number(max(0, alert[3]) if alert and alert[2] else 0, 99999)
+		self.alertUnit = choice([("D", _("Days")), ("H", _("Hours")), ("M", _("Minutes"))], alert[2].upper() if alert and alert[2] else "M")
 		Screen.__init__(self, session)
 		self.skinName = "Setup"
-		self.nt = None
-		self["key_yellow"] = StaticText("")
-		self.setTitle(_("Add new event or timer"))
-		if self.uebernahme and self.altdat:
-			self["key_yellow"].setText(_("delete"))
-			self.nt = 1
-			self.altdat_uebernehmen()
-		self.refresh()
-		ConfigListScreen.__init__(self, self.list, on_change=self.reloadList)
-		self["key_green"] = StaticText(_("Save"))
+		self.setTitle(_("Edit Event") if event else _("Add new event or timer"))
 		self["key_red"] = StaticText(_("Cancel"))
+		self["key_green"] = StaticText(_("Save"))
+		self["key_yellow"] = StaticText(_("delete") if event else "")
 		self["key_blue"] = StaticText("")
-		self["description"] = Label(_("select from the list: Event by Date, Event by Rules, Timer"))
-		self["footnote"] = Label()
-		self["footnote"].hide()
-		self["setupActions"] = ActionMap(["SetupActions", "DirectionActions", "ColorActions"],
-		{
-				"green": self.save,
-				"red": self.cancel,
-				"yellow": self.loesch,
-				"save": self.save,
-				"cancel": self.cancel,
-				"down": self.downPressed,
-				"up": self.upPressed,
-				"ok": self.ok,
+		self["description"] = Label("")
+		self["footnote"] = Label("")
+		ConfigListScreen.__init__(self, [], session=session, on_change=self.showList)
+		self["setupActions"] = ActionMap(["SetupActions", "ColorActions"], {
+			"green": self.save,
+			"red": self.cancel,
+			"yellow": self.delete,
+			"save": self.save,
+			"cancel": self.cancel,
+			"ok": self.editText,
 		}, -2)
+		self["config"].onSelectionChanged.append(self.showHelp)
+		self.onClose.append(self.cleanup)
+		self.showList()
 
-	def altdat_uebernehmen(self):
-		if self.altdat is None:
-			return
-		s_d = self.altdat
-		if str(s_d[12]).endswith("ics"):
-			self.fname = str(s_d[12])
-		if s_d[1]:
-			self.termintext.value = s_d[1].replace('\\n', '<tr>')
-		if s_d[23]:
-			self.terminaction = "No"
-		if s_d[17] == "ganztag":
-			self.ganztag.value = "Yes"
-		else:
-			self.ganztag.value = "No"
-			self.terminTime.setValue([s_d[3].hour, s_d[3].minute])
-			self.terminTimeEnd.setValue([s_d[4].hour, s_d[4].minute])
-		if s_d[19]:
-			self.location.value = s_d[19]
-		if s_d[8]:
-			self.terminDESCRIPTION.value = s_d[8]
-		if s_d[10] >= 0:
-			self.ind_nr = s_d[10]
-		if s_d[3]:
-			self.termin_start_date.value = [s_d[3].day, s_d[3].month, s_d[3].year]
-		if s_d[4]:
-			self.end_date.value = [self.altdat[4].day, self.altdat[4].month, s_d[4].year]
-		if s_d[6]:
-			self.termin_freq.value = s_d[6][0]
-			self.rule_set.value = 1
-			self.terminart.value = 2
-			if self.timer == 1:
-				if s_d[6][3] or s_d[6][7] or s_d[6][2]:
-					self.terminart.value = 3
-				else:
-					self.terminart.value = 1
-			if s_d[6][1]:
-				self.termin_interval.value = int(s_d[6][1])
-			if s_d[6][2]:
-				self.termin_byMonth.value = int(s_d[6][2][0])
-			if s_d[6][3]:
-				if int(s_d[6][3][0]) < 0:
-					self.termin_byMonthday.value = int(s_d[6][3][0])
-					self.termin_freq.value = "monthly backward"
-					self.termin_byMonthday.value = self.termin_byMonthday.value * -1
-				else:
-					self.termin_byMonthday.value = int(s_d[6][3][0])
-			if s_d[6][4]:
-				self.termin_wiederholung.value = 1
-				u_date = s_d[6][4]
-				self.termin_untilDate.value = [u_date.day, u_date.month, u_date.year]
-			if s_d[6][7]:
-				wd_list = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"]
-				bd = ""
-				for wd in s_d[6][7]:
-					bd = bd + str(wd_list.index(wd) + 1)
-				self.termin_byDay.value = int(bd)
-			if s_d[6][8]:
-				self.termin_byYearday.value = s_d[6][8]
-			if s_d[6][9]:
-				self.terminbyWeekno.value = s_d[6][9]
-			if s_d[6][10]:
-				self.terminbyWeekst = s_d[6][10]
-			if s_d[6][11]:
-				self.termin_count.value = int(s_d[6][11])
-				self.termin_wiederholung.value = 2
-		else:
-			self.termin_wiederholung.value = 0
-			if self.timer == 1:
-				self.terminart.value = 1
-			self.terminart.value = 0
-			if self.timer == 1:
-				self.terminart.value = 1
-		self.hauptliste = s_d[11]
-		if str(s_d[5]) == "DISPLAY":
-			self.vaDisplay.value = 1
-		if s_d[21] and s_d[22]:
-			self.vaTxt.value = s_d[22][1]
-			if s_d[21].startswith("-"):
-				self.vaRel.value = 0
-				d = match(r'.*?(\d+)', s_d[21])
-				self.vaRTrigger.value = int(d.group(1)) if d else 0
-				self.vaTTrigger1.value = self.termin_start_date.value
-				self.vaTTrigger2.value = self.terminTime.value
-				if s_d[21][2] == "T":
-					if s_d[21][2].endswith("M"):
-						self.vaTriggerT.value = "M"
-					elif s_d[21].endswith("H"):
-						self.vaTriggerT.value = "H"
-				elif s_d[21].endswith("D"):
-					self.vaTriggerT.value = "D"
+	def cleanup(self):
+		self["config"].onSelectionChanged.remove(self.showHelp)
+
+	def isTimer(self):
+		return self.category.value.lower() == "timer"
+
+	def showList(self):
+		indent = " " * 5
+		entries = [(_("Text"), self.title_), (_("Description"), self.description), (_("Category"), self.category), (_("Location"), self.location), (_("Start-Date"), self.startDate), (_("daylong"), self.allDay)]
+		if self.allDay.value == "No":
+			entries += [(indent + _("Start-Time"), self.startTime), (indent + _("End-Time"), self.endTime)]
+		if self.useRule.value == "0":
+			entries.append((_("End-Date"), self.endDate))
+		entries.append((_("Use rules"), self.useRule))
+		if self.useRule.value == "1":
+			entries += [(indent + _("Frequency"), self.frequency), (indent + _("Interval"), self.interval), (indent + _("Month"), self.month), (indent + _("Day of the month"), self.monthday),
+				(indent + _("WeekDays"), self.weekdays), (indent + _("Event end"), self.ending)]
+			if self.ending.value == "1":
+				entries.append((indent * 2 + _("End-Date"), self.until))
+			elif self.ending.value == "2":
+				entries.append((indent * 2 + _("Count"), self.count))
+		if not self.isTimer():
+			entries.append((_("Display on Start"), self.onStart))
+		entries.append((_("Alert on Display"), self.alert))
+		if self.alert.value == "1":
+			entries += [(indent + _("Alert-description"), self.alertText), (indent + _("Alert by date-time"), self.alertFixed)]
+			if self.alertFixed.value == "1":
+				entries += [(indent + _("Alert date"), self.alertDate), (indent + _("Alert time"), self.alertTime)]
 			else:
-				self.vaRel.value = 1
-				dr = s_d[22][0]
-				self.vaTTrigger1.value = [dr.day, dr.month, dr.year]
-				self.vaTTrigger2.value = [dr.hour, dr.minute]
-		if self.timer == 0:
-			if s_d[5] == "no_startscreen":
-				self.terminaction = "No"
-			if s_d[2] and s_d[2] != "":
-				self.termin_cat.value = s_d[2].strip()
-		self.setTitle(_("Edit Event"))
-		self.uebernahme = False
+				entries += [(indent + _("Alert reminder beforehand"), self.alertNumber), (indent * 2 + _("Unit of time"), self.alertUnit)]
+		self["config"].setList([getConfigListEntry(*x) for x in entries])
 
-	def refresh(self):
-		liste = []
-		liste.extend((getConfigListEntry(_("Text"), self.termintext),))
-		if self.terminsound.value == "File" or self.terminsound.value == "radio" and (self.terminart.value == 1 or self.terminart.value == 3):
-			if self.terminsound.value == "radio" and self.termintext.value == _("Event-text"):
-				self.termintext.value = _("radio alarm Clock")
-			liste.extend((getConfigListEntry(_("start volume"), self.startvol), getConfigListEntry(_("max volume"), self.maxvol),))
-			if self.terminsound.value == "radio":
-				liste.extend((getConfigListEntry(_("Stream-URL"), self.terminDESCRIPTION),))
-		else:
-			if self.termintext.value == (_("radio alarm Clock")):
-				self.termintext.value = (_("Event-text"))
-			if self.terminDESCRIPTION.value == "http://":
-				self.terminDESCRIPTION.value = (_("Description-text"))
-		liste.extend((getConfigListEntry(_("Description"), self.terminDESCRIPTION),))
-		liste.extend((getConfigListEntry(_("Category"), self.termin_cat), getConfigListEntry(_("Location"), self.location),))
-		liste.extend((getConfigListEntry(_("Start-Date"), self.termin_start_date),))
-		liste.extend((getConfigListEntry(_("daylong"), self.ganztag),))
-		if self.ganztag.value != "Yes":
-			liste.extend((getConfigListEntry(" " * 5 + _("Start-Time"), self.terminTime),))
-			liste.extend((getConfigListEntry(" " * 5 + _("End-Time"), self.terminTimeEnd),))
-		if not self.rule_set.value:
-			liste.extend((getConfigListEntry(_("End-Date"), self.end_date),))
-		liste.extend((getConfigListEntry(_("Use rules"), self.rule_set),))
-		if self.rule_set.value:  # self.terminart.value==2 or self.terminart.value==3:
-			liste.extend((
-					getConfigListEntry(" " * 5 + _("Frequency"), self.termin_freq),
-					getConfigListEntry(" " * 5 + _("Interval"), self.termin_interval),
-					getConfigListEntry(" " * 5 + _("Month"), self.termin_byMonth),
-					getConfigListEntry(" " * 5 + _("Monthday"), self.termin_byMonthday),
-					getConfigListEntry(" " * 5 + _("WeekDays"), self.termin_byDay),
-					))
-			liste.extend((getConfigListEntry(" " * 5 + _("Event end"), self.termin_wiederholung),))
-			if self.termin_wiederholung.value == 1:
-				liste.extend((getConfigListEntry(" " * 10 + _("End-Date"), self.termin_untilDate),))
-			else:
-				if self.termin_wiederholung.value == 2:
-					liste.extend((getConfigListEntry(" " * 10 + _("Count"), self.termin_count),))
-				self.end_date.value = self.termin_start_date.value
-		if self.termin_cat.value != "timer":
-			liste.extend((getConfigListEntry(_("Display on Start"), self.terminaction),))
-		else:
-			self.terminaction = "No"
-		liste.extend((getConfigListEntry(_("Alert on Display"), self.vaDisplay),))
-		if self.vaDisplay.value:
-			if self.vaTxt.value == "":
-				self.vaTxt.value = self.termintext.value
-			liste.extend((getConfigListEntry(" " * 5 + _("Alert-description"), self.vaTxt),))
-			liste.extend((getConfigListEntry(" " * 5 + _("Alert by date-time"), self.vaRel),))
-			if self.vaRel.value and self.vaTTrigger1:
-				liste.extend((getConfigListEntry(" " * 5 + _("Alert date"), self.vaTTrigger1),))
-				liste.extend((getConfigListEntry(" " * 5 + _("Alert time"), self.vaTTrigger2),))
-			else:
-				liste.extend((getConfigListEntry(" " * 5 + _("Alert reminder beforehand"), self.vaRTrigger),))
-				liste.extend((getConfigListEntry(" " * 10 + _("Unit of time"), self.vaTriggerT),))
-		self.list = liste
+	def current(self):
+		current = self["config"].getCurrent()
+		return current[1] if current else None
 
-	def reloadList(self):
-		self.refresh()
-		self["config"].setList(self.list)
+	def showHelp(self):
+		texts = (
+			(self.title_, _("Text for the list, press OK to edit")),
+			(self.description, _("Long text, press OK to edit")),
+			(self.category, _("Press 'OK' for list")),
+			(self.frequency, _("monthly backward = days counted from the end of the month (last day ...)")),
+			(self.weekdays, _("Example: for Mo, Th, Sa and Su enter 1467")),
+		)
+		current = self.current()
+		self["description"].setText(next((text for element, text in texts if element is current), ""))
 
-	def downPressed(self):
-		lng = len(self.list)
-		idx = self["config"].getCurrentIndex()
-		idx = idx + 1
-		if idx < lng:
-			self["config"].setCurrentIndex(idx)
-			self.help()
+	def editText(self):
+		element = self.current()
 
-	def upPressed(self):
-		idx = self["config"].getCurrentIndex()
-		idx = idx - 1
-		self["config"].setCurrentIndex(idx)
-		self.help()
+		def textBack(text):
+			if text is not None:
+				element.value = text
+				self["config"].invalidateCurrent()
 
-	def help(self):
-		cur = self["config"].getCurrent()
-		cur = cur and cur[1]
-		if cur == self.terminart:    #("Event by Date")),(2, _("Event by Rules")),(1, _("Timer")
-			helptext = _("select from the list: Event by Date, Event by Rules, Timer") + ", " + _("Press 'OK' for list")
-		elif cur == self.termin_wiederholung:
-			helptext = _("select from the list: repeat, repeat until, none") + ", " + _("Press 'OK' for list")
-		elif cur == self.termin_cat:
-			helptext = _("Press 'OK' for list")
-		elif cur == self.termin_freq:
-			helptext = _("monthly backward = for Day of Month backward (last Day...)") + ", " + _("Press 'OK' for list")
-		elif cur == self.termin_byDay:
-			helptext = _("sample: you will MO,TH,SA,SU then type: 1467")
-		elif cur == self.terminTime:
-			helptext = _("Next timer earliest in 5 minutes or 5 minutes after standby")
-		elif cur == self.termintext:
-			helptext = _("text for List, press ok for edit")
-		elif cur == self.terminDESCRIPTION:
-			if self.terminsound.value == "radio":
-				helptext = _("set mp3-URL for radio-Stream: http:\\....\n (mp3,ogg, aac - not pls,m3u,wmp,flash....)")
-			else:
-				helptext = _("Long-Text, press ok for edit")
-		else:
-			helptext = ""
-		self["description"].setText(helptext)
+		def categoryBack(choice):
+			if choice:
+				self.category.value = choice[1]
+				if self.isTimer():  # it needs a time
+					self.allDay.value = "No"
+				self.showList()
 
-	def cat_wahl(self, kategorie):
-		if kategorie is not None:
-			self.termin_cat.value = kategorie[1].strip()
-			self.refresh()
-
-	def terminart_wahl(self, termin_art):
-		if termin_art is not None:
-			self.terminart.value = termin_art[1]
-			self.refresh()
-
-	def termin_freq_wahl(self, termin_freq):
-		if termin_freq is not None:
-			self.termin_freq.value = termin_freq[1]
-			self.refresh()
-
-	def termin_wiederholung_wahl(self, termin_wiederholung):
-		if termin_wiederholung is not None:
-			self.termin_wiederholung.value = termin_wiederholung[1]
-			self.refresh()
-
-	def ok(self):
-		self.cur = self["config"].getCurrent()
-		self.cur = self.cur and self.cur[1]
-		titletext = _("Set/edit Text:")
-		if self.cur == self.termintext:
-			self.session.openWithCallback(self.description_back, VirtualKeyBoard, title=titletext, text=self.termintext.value)
-		elif self.cur == self.terminDESCRIPTION:
-			self.session.openWithCallback(self.description_back, VirtualKeyBoard, title=titletext, text=self.terminDESCRIPTION.value)
-		elif self.cur == self.vaTxt:
-			self.session.openWithCallback(self.description_back, VirtualKeyBoard, title=titletext, text=self.vaTxt.value)
-		elif self.cur == self.location:
-			self.session.openWithCallback(self.description_back, VirtualKeyBoard, title=titletext, text=self.location.value)
-#		elif self.cur == self.terminart:
-#			liste = []
-#			for x in self.terminart_liste:
-#				r = (x[1], x[1])
-#				liste.append(r)
-#			self.session.openWithCallback(self.terminart_wahl, ChoiceBox, title=_("Select terminart"), list=liste)
-#		elif self.cur == self.termin_freq:
-#			liste = []
-#			for x in self.termin_freq_liste:
-#				r = (x[1], x[0])
-#				liste.append(r)
-#			self.session.openWithCallback(self.termin_freq_wahl, ChoiceBox, title=_("Select frequenz"), list=liste)
-#		elif self.cur == self.termin_wiederholung:
-#			liste = []
-#			for x in self.termin_wiederholung_liste:
-#				r = (x[1], x[0])
-#				liste.append(r)
-#			self.session.openWithCallback(self.termin_wiederholung_wahl, ChoiceBox, title=_("Select end art"), list=liste)
-		elif self.cur == self.termin_cat:
-			liste = [(_("no category"), ""), (_("Birthday"), _("Birthday")), (_("Holiday"), _("Holiday")), (_("Anniversary"), _("Anniversary")), (_("Wedding day"), _("Wedding day"))]
-			for x in self.categor:
-				if x != "None" and x != _("None") and x != "":
-					r = (x, x)
-					if r not in liste:
-						liste.append(r)
-			self.session.openWithCallback(self.cat_wahl, ChoiceBox, title=_("Select categorie"), list=liste)
+		if element is self.category:
+			names = [x for x in Settings().categories() if x.lower() not in ("none", "keine", _("None").lower())]
+			names += [_("Birthday"), _("Holiday"), _("Anniversary"), _("Wedding day"), "timer"]
+			self.session.openWithCallback(categoryBack, ChoiceBox, title=_("Select category"), list=[(_("no category"), "")] + [(x, x) for x in dict.fromkeys(names)])
+		elif element in (self.title_, self.description, self.location, self.alertText):
+			self.session.openWithCallback(textBack, VirtualKeyBoard, title=_("Set/edit Text:"), text=element.value)
 		else:
 			ConfigListScreen.keySelect(self)
 
-	def description_back(self, text):
-		if text:
-			self.cur.value = text
+	def ruleValues(self):
+		return tuple(str(x.value) for x in (self.frequency, self.interval, self.month, self.monthday, self.weekdays, self.ending, self.until, self.count))
+
+	def buildRule(self):
+		if self.useRule.value == "0":
+			return None
+		if self.rule and self.ruleValues() == self.ruleBefore:
+			return self.rule
+		old = self.rule or (None,) * 13
+		frequency = self.frequency.value
+		monthday = self.monthday.value
+
+		def keep(index, element):  # A rule of another program may have more than one value, it is kept if the first one is the same.
+			return old[index] if old[index] and str(old[index][0]) == str(element) else [str(element)] if element else None
+
+		if frequency == "monthly backward":
+			frequency = "MONTHLY"
+			monthday = -max(1, monthday)
+		weekdays = [WEEKDAYS[int(x) - 1] for x in str(self.weekdays.value) if x in "1234567"]
+		if old[7] and [x[-2:] for x in old[7]] == weekdays:
+			weekdays = old[7]
+		until = None
+		if self.ending.value == "1":
+			day, month, year = self.until.value
+			until = date(year, month, day)
+		count = str(self.count.value) if self.ending.value == "2" and self.count.value else None
+		return (frequency, self.interval.value or 1, keep(2, self.month.value), keep(3, monthday), until, old[5], old[6], weekdays or None) + tuple(old[8:11]) + (count, old[12] if len(old) > 12 else None)
 
 	def save(self):
-		freq = None
-		interval = None
-		byMonth = None
-		byMonthday = None
-		byDay = None
-		untilDate = None
-		byMinute = None
-		byHoure = None
-		byYearday = None
-		byWeekno = None
-		byWeekst = None
-		cat = None
-		action = None
-		comment = None
-		count = None
-		rule = None
-		trigger = None
-		melde_text = self.termintext.value.replace('<tr>', '\\n')
-		desc = self.terminDESCRIPTION.value.replace('<tr>', '\\n')
-		if self.termin_cat.value and self.termin_cat.value != "":
-			cat = self.termin_cat.value.strip()
-		start_date = []
-		start_date = self.termin_start_date.value
-		end_date = self.end_date.value
-		setTimeA = self.terminTime.value
-		setTimeE = self.terminTimeEnd.value
-		if self.ganztag.value == "Yes":
-			setTimeA = (0, 0)
-			setTimeE = (0, 0)
-		begin = datetime(start_date[2], start_date[1], start_date[0], setTimeA[0], setTimeA[1])
-		end = datetime(end_date[2], end_date[1], end_date[0], setTimeE[0], setTimeE[1])
-		if self.ganztag.value == "Yes":
-			end = end + timedelta(1)
-		if self.terminaction == "No":
-			action = "no_startscreen"
-		if self.rule_set.value:
-			if self.termin_wiederholung.value == 1:
-				until = self.termin_untilDate.value
-				untilDate = datetime(until[2], until[1], until[0], setTimeE[0], setTimeE[1])
-			elif self.termin_wiederholung.value == 2:
-				count = self.termin_count.value
-			if self.termin_freq.value:
-				freq = self.termin_freq.value
-			if self.termin_interval.value:
-				interval = str(self.termin_interval.value)
-			if self.termin_byMonth.value and self.termin_byMonth.value != 0:
-				byMonth = []
-				byMonth.append(str(self.termin_byMonth.value))
-			if self.termin_byMonthday.value and self.termin_byMonthday.value != 0:
-				byMonthday = []
-				if self.termin_freq.value == "monthly backward":
-					byMonthday.append(str(int(self.termin_byMonthday.value) * -1))
-					freq = "MONTHLY"
-				else:
-					byMonthday.append(str(self.termin_byMonthday.value))
-			byMinute = None
-			byHoure = None
-			if self.termin_byDay.value and self.termin_byDay.value > 0:
-				byDay = []
-				wd_list = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"]
-				for b in str(self.termin_byDay.value):
-					if int(b) > 0:
-						byDay.append(wd_list[int(b) - 1])
-			if self.termin_byYearday.value:
-				byYearday = self.termin_byYearday.value
-			if self.terminbyWeekno.value:
-				byWeekno = self.terminbyWeekno.value
-			if self.terminbyWeekst:
-				byWeekst = self.terminbyWeekst.value
-			rule = (freq, interval, byMonth, byMonthday, untilDate, byMinute, byHoure, byDay, byYearday, byWeekno, byWeekst, count)
-		if self.vaDisplay.value:
-			if self.vaRel.value and self.vaTTrigger1:
-				tr_date = self.vaTTrigger1.value
-				tr_time = self.vaTTrigger2.value
-				at = "%04i%02i%02iT%02i%02i00" % (tr_date[2], tr_date[1], tr_date[0], tr_time[0], tr_time[1])
-				trigger = "TRIGGER;VALUE=DATE-TIME:" + at
-			else:
-				if self.vaRTrigger.value == 0:
-					at = strftime("%Y%m%dT%H%M%S", strptime(str(begin), "%Y-%m-%d %H:%M:%S"))
-					trigger = "TRIGGER;VALUE=DATE-TIME:" + at
-				else:
-					vor = "PT"
-					if self.vaTriggerT.value == "D":
-						vor = "P"
-					trigger = "TRIGGER:-" + vor + str(self.vaRTrigger.value) + self.vaTriggerT.value
-			if len(self.vaTxt.value):
-				trigger += "\n%s:%s" % (_("Description-text"), self.vaTxt.value)
-		detail_liste = (melde_text, cat, begin, end, action, rule, desc, self.ind_nr, self.terminart.value, self.fname, comment, None, self.ganztag.value, self.location.value, trigger)
-		self.close(detail_liste)
+		def moment(element, clockElement=None):
+			day, month, year = element.value
+			return datetime(year, month, day, *(clockElement.value if clockElement else (0, 0)))
 
-	def loesch(self):
-		if self.nt:
-			self.close(None, "aktloesch")
+		def plain(element):
+			return element.value.replace(LINEBREAK, "\n").strip()
+
+		allDay = self.allDay.value == "Yes"
+		try:
+			start = moment(self.startDate, None if allDay else self.startTime)
+			end = moment(self.startDate if self.useRule.value == "1" else self.endDate, None if allDay else self.endTime)
+			if self.useRule.value == "1" and self.rule:  # A repeated event may have several days.
+				end += timedelta((self.event[3].date() - self.event[2].date()).days)
+			rule = self.buildRule()
+			fixed = moment(self.alertDate, self.alertTime)
+		except ValueError:
+			self.session.open(MessageBox, _("Date Error"), MessageBox.TYPE_ERROR, timeout=5)
+			return
+		title = plain(self.title_)
+		old = self.event or (None,) * 18
+		action = old[4] if self.isTimer() or old[4] != "no_startscreen" else None
+		trigger = alert = None
+		if self.alert.value == "1":
+			if self.alertFixed.value == "1":
+				trigger = f";VALUE=DATE-TIME:{fixed.strftime('%Y%m%dT%H%M%S')}"
+				alert = (fixed, plain(self.alertText) or title, None, None)
+			else:
+				unit = self.alertUnit.value
+				trigger = f"-P{'' if unit == 'D' else 'T'}{self.alertNumber.value}{unit}"
+				alert = (None, plain(self.alertText) or title, unit.lower(), self.alertNumber.value)
+			action = action or "DISPLAY"
+		elif action == "DISPLAY":
+			action = None
+		self.close((title, plain(self.category) or None, start, max(start, end), action, rule, plain(self.description) or title, 0, old[8], self.calendar, old[10], trigger,
+			"ganztag" if allDay else "time", plain(self.location), old[14], alert, 1 if self.onStart.value == "No" else None, old[17] if rule and old[17] else []))
+
+	def delete(self):
+		if self.event:
+			self.close(None, True)
 
 	def cancel(self):
-		self.close(None)
+		self.close()
