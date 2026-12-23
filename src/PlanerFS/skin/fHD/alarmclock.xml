@@ -1,0 +1,4 @@
+<!--for class PFS_alarm_clock -->
+<screen name="PFS_alarm_clock" position="center,center" size="375,105" title="PlanerFS" flags="wfNoBorder" backgroundColor="transparent" resolution="1920,1080">
+	<widget name="time" position="0,0" size="375,105" font="Regular;87" foregroundColor="white" valign="center" halign="center" backgroundColor="transparent" />
+</screen>

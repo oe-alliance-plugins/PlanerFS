@@ -1,21 +1,24 @@
-# PYTHON IMPORTS
-from configparser import ConfigParser
-from os.path import exists, join
-
 # ENIGMA IMPORTS
+from Components.ActionMap import ActionMap, HelpableActionMap
 from Components.Input import Input
 from Components.Label import Label
 from Components.Sources.List import List
-from Components.ActionMap import ActionMap, HelpableActionMap
-from Screens.Screen import Screen
 from Screens.ChoiceBox import ChoiceBox
 from Screens.HelpMenu import HelpableScreen
-from Screens.VirtualKeyBoard import VirtualKeyBoard
 from Screens.InputBox import InputBox
 from Screens.MessageBox import MessageBox
+from Screens.Screen import Screen
+from Screens.VirtualKeyBoard import VirtualKeyBoard
 
 # PLUGIN IMPORTS
-from . import CONFIGFILE, PLUGINPATH, DWIDE, _  # for localized messages
+from . import _, loadSkin  # for localized messages
+from .settings import SHIFTCOLOR, Settings, colorValue, saveSettings
+
+try:
+	from Plugins.Extensions.LCD4linux.module import L4Lelement  # noqa: F401
+	hasL4L = True
+except Exception:
+	hasL4L = False
 
 pfscolor_list = ("#006400", "#BDB76B", "#556B2F", "#CAFF70", "#BCEE68", "#A2CD5A", "#6E8B3D", "#8FBC8F", "#C1FFC1",
 "#B4EEB4", "#9BCD9B", "#698B69", "#228B22", "#ADFF2F", "#7CFC00", "#90EE90", "#20B2AA", "#32CD32", "#3CB371", "#00FA9A", "#F5FFFA", "#6B8E23", "#C0FF3E", "#B3EE3A", "#9ACD32",
@@ -55,420 +58,247 @@ pfscolor_list = ("#006400", "#BDB76B", "#556B2F", "#CAFF70", "#BCEE68", "#A2CD5A
 
 
 class color_select(Screen):
-	skindatei = join(PLUGINPATH, "skin/%s/PFScatset.xml" % ("fHD" if DWIDE > 1300 else "HD"))
-	with open(skindatei) as tmpskin:
-		skin = tmpskin.read()
-
-	def __init__(self, session, scolor=None, t_farb1=0xffffff, t_farb2=0xff0000, kat=None, args=None):
-		self.session = session
+	# closes with the selected color or None
+	def __init__(self, session, color, title, dayColor="#ffffff", holidayColor="#ff0000"):
+		self.skin = loadSkin("PFScatset")
 		Screen.__init__(self, session)
 		self.skinName = "PFS_categorie_conf5"
 		self["catmenu"] = List([])
 		self["catmenu"].style = "colorsx"
-		self["key_red"] = Label()
-		self["key_green"] = Label()
-		self["key_yellow"] = Label()
-		self["key_blue"] = Label()
-		calist = []
-		i = 0
-		self.sel_index = 0
-		for x in pfscolor_list:
-			color = int(x.lstrip('#'), 16)
-			tx1 = " "
-			tx2 = " "
-			if scolor is not None and scolor == color:
-				self.sel_index = i
-				tx1 = " >> "
-				tx2 = " << "
-			calist.append((tx1, tx2, color, color, x, t_farb1, t_farb2, _("calendar days"), _("calendar holiday")))
-			i += 1
-		if kat:
-			self.setTitle(_("Select Color for: ") + kat)
-		self["catmenu"].setList(calist)
-		self.onLayoutFinish.append(self.move)
-		self["actions"] = ActionMap(["OkCancelActions", "ColorActions"],
-		{
-				"ok": self.keyOK,
-				"cancel": self.cancel,
+		for key in ("key_red", "key_green", "key_yellow", "key_blue"):
+			self[key] = Label()
+		self.index = 0
+		self.lines = []
+		for index, x in enumerate(pfscolor_list):
+			value = colorValue(x)
+			current = value == colorValue(color)
+			if current:
+				self.index = index
+			self.lines.append((" >> " if current else " ", " << " if current else " ", value, value, x, colorValue(dayColor), colorValue(holidayColor), _("calendar days"), _("calendar holiday")))
+		self.setTitle(_("Select Color for: ") + title)
+		self["actions"] = ActionMap(["OkCancelActions"], {
+			"ok": lambda: self.close(self["catmenu"].getCurrent()[4]),
+			"cancel": lambda: self.close(None),
 		}, -1)
+		self.onLayoutFinish.append(self.showColors)
 
-	def move(self):
-		self['catmenu'].setIndex(self.sel_index)
-
-	def keyOK(self):
-		current = self["catmenu"].getCurrent()
-		if current:
-			ce = current[4]
-			self.close(ce)
-
-	def cancel(self):
-		self.close(None)
+	def showColors(self):
+		self["catmenu"].setList(self.lines)
+		self["catmenu"].setIndex(self.index)
 
 
 class PFS_categorie_conf7(Screen, HelpableScreen):
-	skindatei = join(PLUGINPATH, "skin/%s/PFScatset.xml" % ("fHD" if DWIDE > 1300 else "HD"))
-	with open(skindatei) as tmpskin:
-		skin = tmpskin.read()
-
+	# the names and colors of the categories and the other colors, closes with True if they were changed
 	def __init__(self, session):
-		# color_holiday = "#FF0000"
-		# color_days = "#FFFFFF"
-		# color_event = "#e5b243"
-		# inactiv_timer = "#FFFFFF"
-		# cal_background = "#20343c4f"
-		# col_list_jubi = "#FF0000"
-		# col_list_txt = "#FFFFFF"
-		self.alt_list = []
-		self.z_liste = ["0", "1", "0", "1", "1", "0", "0", "0", "0", "0"]
-		categories = ""  # ",".join((_("None"),_("None"),_("None"),_("None"),_("None"),_("None"),_("None"),_("None"),_("None"),_("None"), _("calendar days"),_("calendar holiday"),_("calendar day background"),_("calendar day event"),_("list inactive"),_("list anniversaries"),_("list txt"),_("calendar today background")))
-		mcolor_list = ()  # ("#00008B","#D2691E","#006400","#696969","#FFD700","#000000","#B22222","#8B8878","#CD0000","#00868B","#FF0000","#FFFFFF","#e5b243","#FFFFFF","#20343c4f","#FF0000","#FFFFFF","#228B22")
-		if exists(CONFIGFILE):
-			configparser = ConfigParser()
-			configparser.read(CONFIGFILE)
-			if configparser.has_section("settings"):
-				l1 = configparser.items("settings")
-				for k, v in l1:
-					if k == "categories":
-						categories = v
-					elif k == "z_liste":
-						self.z_liste = list(v.split(","))
-					elif k == "cat_color_list":
-						mcolor_list = v.split(",")
-		self.categories = list(categories.split(","))
-		self.color_list = list(mcolor_list)
-		allcolor_list = ["#00008B", "#D2691E", "#006400", "#696969", "#FFD700", "#000000", "#B22222", "#8B8878", "#CD0000", "#00868B", "#f0f8ff", "#ff4500", "#20343c4f", "#deb887", "#228B22", "#5F9EA0", "#DC143C", "#F0F8FF", "#EEC900", "#20343c4f", "#f0f8ff"]
-		if len(self.color_list) < 21:
-			self.color_list.extend(allcolor_list[len(self.color_list):])
-		if len(self.categories) < 10:
-			self.categories = [_("None"), _("Birthday"), _("Holiday"), _("Anniversary"), _("Wedding day"), _("None"), _("None"), _("None"), _("None"), _("None")]
-		self.categories.extend((_("calendar days"), _("calendar holiday"), _("calendar background"), _("calendar event"), _("calendar today background"), _("list inactive"), _("list anniversaries"), _("list text"), _("list heading"), _("startscreen background"), _("startscreen text")))
+		self.skin = loadSkin("PFScatset")
+		settings = Settings()
+		self.ages = settings.ages()
+		self.colors = settings.colors()
+		self.names = settings.categories() + [_("calendar days"), _("calendar holiday"), _("calendar background"), _("calendar event"), _("calendar today background"), _("list inactive"),
+			_("list anniversaries"), _("list text"), _("list heading"), _("startscreen background"), _("startscreen text"), _("calendar week background"), _("calendar week text")]
+		self.before = (self.ages[:], self.colors[:], self.names[:])
 		Screen.__init__(self, session)
 		self.skinName = "PFS_categorie_conf5"
 		HelpableScreen.__init__(self)
 		self.setTitle(_("Edit colors and categories"))
-		self.list = []
 		self["catmenu"] = List([])
 		self["key_green"] = Label(_("Save"))
 		self["key_red"] = Label(_("Cancel"))
 		self["key_yellow"] = Label(_("Years"))
 		self["key_blue"] = Label(_("Color"))
-		self["OkCancelActions"] = HelpableActionMap(self, "OkCancelActions",
-		{
-				"cancel": (self.cancel, _("Cancel")),
-				"ok": (self.text, _("Edit text for categorie")),
+		self["OkCancelActions"] = HelpableActionMap(self, "OkCancelActions", {
+			"cancel": (self.cancel, _("Cancel")),
+			"ok": (self.editName, _("Edit text for category")),
 		})
-		self["ColorActions"] = HelpableActionMap(self, "ColorActions",
-		{
-				"green": (self.save, _("Save and exit")),
-				"red": (self.cancel, _("Cancel")),
-				"yellow": (self.red2, _("Toggle number of years")),
-				"blue": (self.colors, _("Open color list")),
+		self["ColorActions"] = HelpableActionMap(self, "ColorActions", {
+			"green": (self.save, _("Save and exit")),
+			"red": (self.cancel, _("Cancel")),
+			"yellow": (self.toggleAge, _("Toggle number of years")),
+			"blue": (self.selectColor, _("Open color list")),
 		})
-		self.alt_list = []
-		self.alt_list.extend(self.categories)
-		self.alt_list.extend(self.color_list)
-		self.alt_list.extend(self.z_liste)
-		self.onLayoutFinish.append(self.load_list)
+		self.onLayoutFinish.append(self.showList)
 
-	def load_list(self, ind=0):
-		liste = []
-		text_col = self.color_list[10]
-		bg_col = self.color_list[12]
-		#start_bgr= self.color_list[20]
-		#start_txt= self.color_list[19]
-		self.t_farb1 = int(text_col.lstrip('#'), 16)
-		self.t_farb2 = int(bg_col.lstrip('#'), 16)
-		for x in range(len(self.color_list)):
-			text = _(self.categories[x])
-			zaehle = ", " + _("Not number of years")
-			if x < 10:
-				if self.z_liste[x] == "1":
-					zaehle = ", " + _("Number of years")
-				text = _("Category") + ": " + _(self.categories[x]) + zaehle
-			liste.append((_(self.categories[x]), self.color_list[x], text))
-		alist = []
-		for x in liste:
-			txtcol = int(text_col.lstrip('#'), 16)
-			bgcol = int(bg_col.lstrip('#'), 16)
-			if x[0] == _("calendar days"):          #,_("calendar event")
-				txtcol = int(x[1].lstrip('#'), 16)
-				self.t_farb1 = txtcol
-			elif x[0] == _("startscreen background") or x[0] == _("startscreen text"):
-				txtcol = int(self.color_list[20].lstrip('#'), 16)
-				bgcol = int(self.color_list[19].lstrip('#'), 16)
-			elif x[0] == _("calendar holiday"):
-				txtcol = int(x[1].lstrip('#'), 16)
-				self.t_farb2 = txtcol
-			elif x[0] in (_("list inactive"), _("list anniversaries"), _("list text"), _("list heading")):
-				bgcol = bgcol  # None
-				txtcol = int(x[1].lstrip('#'), 16)
-			else:
-				bgcol = int(x[1].lstrip('#'), 16)
-			res = (" text", x[2], txtcol, bgcol, x)
-			alist.append(res)
-		#if not len(self.alt_list):
-		#   for x in alist:
-		#        if len(x)>2:self.alt_list.append(str(x[1].value))
-		self["catmenu"].setList(alist)  # buildList(liste,self.color_list[10],self.color_list[12])
-		self['catmenu'].setIndex(ind)
-		#color_days,color_holiday,cal_background,color_event,extern_color,color_inactiv))
+	def showList(self):
+		colors = [colorValue(x) for x in self.colors]
+		lines = []
+		for number, name in enumerate(self.names):
+			text, background = colors[10], colors[12]
+			if number < 10:
+				age = _("Number of years") if self.ages[number] == "1" else _("No number of years")
+				name = _("Category") + f": {name}, {age}"
+				background = colors[number]
+			elif number in (13, 14):  # days with an event, today
+				background = colors[number]
+			elif number in (19, 20):  # start screen
+				text, background = colors[20], colors[19]
+			elif number in (21, 22):  # weeks
+				text, background = colors[22], colors[21]
+			elif number != 12:
+				text = colors[number]
+			lines.append((" text", name, text, background))
+		index = self["catmenu"].getIndex() or 0
+		self["catmenu"].setList(lines)
+		self["catmenu"].setIndex(index)
 
-	def colors(self):
-		farb = self["catmenu"].getCurrent()[4][1]
-		farb = int(farb.lstrip('#'), 16)
-		self.session.openWithCallback(self.color_set, color_select, farb, self.t_farb1, self.t_farb2, self["catmenu"].getCurrent()[4][0])
+	def selectColor(self):
+		index = self["catmenu"].getIndex()
 
-	def color_set(self, answer=None):
-		if answer:
-			idx = self["catmenu"].getIndex()
-			self.color_list[idx] = answer
-			self.load_list(idx)
+		def back(color):
+			if color:
+				self.colors[index] = color
+				self.showList()
 
-	def text(self):
-		if self["catmenu"].getIndex() < 10:
-			text1 = self["catmenu"].getCurrent()[4][0]
-			self.session.openWithCallback(self.text_set, VirtualKeyBoard, title=_("Edit text for category"), text=text1)
+		self.session.openWithCallback(back, color_select, self.colors[index], self.names[index], self.colors[10], self.colors[11])
 
-	def red2(self):
-		if self["catmenu"].getIndex() < 10:
-			ind = self["catmenu"].getIndex()
-			if self.z_liste[ind] == "1":
-				self.z_liste[ind] = "0"
-			else:
-				self.z_liste[ind] = "1"
-			#self.session.openWithCallback(self.text_set,VirtualKeyBoard, title=_("Edit text for category"), text=text1)
-			self.load_list(ind)
+	def editName(self):
+		index = self["catmenu"].getIndex()
 
-	def text_set(self, answer=None):
-		if answer:
-			idx = self["catmenu"].getIndex()
-			self.categories[idx] = answer
-			self.load_list(idx)
+		def back(text):
+			if text and text.strip():
+				self.names[index] = text.replace(",", " ").strip()  # The names are separated with a comma.
+				self.showList()
+
+		if index < 10:
+			self.session.openWithCallback(back, VirtualKeyBoard, title=_("Edit text for category"), text=self.names[index])
+
+	def toggleAge(self):
+		index = self["catmenu"].getIndex()
+		if index < 10:
+			self.ages[index] = "0" if self.ages[index] == "1" else "1"
+			self.showList()
 
 	def save(self):
-		self.configparser2 = ConfigParser()
-		self.configparser2.read(CONFIGFILE)
-		cat = self.categories[0:10]
-		self.catego = ",".join(cat)
-		self.col = ",".join(self.color_list)
-		zz = ",".join(self.z_liste)
-		if exists(CONFIGFILE):
-			self.configparser2.set("settings", "categories", self.catego)  # .decode("utf-8")
-			self.configparser2.set("settings", "cat_color_list", self.col)
-			self.configparser2.set("settings", "z_liste", zz)
-			with open(CONFIGFILE, "w") as fp:
-				self.configparser2.write(fp)
-		#if self.col != self.color_list or zz
-		self.new_list = []
-		self.new_list.extend(self.categories)
-		self.new_list.extend(self.color_list)
-		self.new_list.extend(self.z_liste)
-		if self.alt_list != self.new_list:
-			self.session.openWithCallback(self.saveConfirm, MessageBox, _("Restart PlanerFS for new settings\nPlease wait a moment"), MessageBox.TYPE_INFO, timeout=1)
-		else:
-			self.close(None)
-
-	def saveConfirm(self, answer=False):
-		self.close(True, self.session, "restart")
+		changed = (self.ages, self.colors, self.names) != self.before
+		if changed:
+			saveSettings({"categories": ",".join(self.names[:10]), "cat_color_list": ",".join(self.colors), "z_liste": ",".join(self.ages)})
+		self.close(changed)
 
 	def cancel(self):
-		self.close(None)
+		self.close(False)
 
 
 class schicht_conf(Screen, HelpableScreen):
-	global L4l
-	try:
-		from Plugins.Extensions.LCD4linux.module import L4Lelement
-		L4l = True
-	except Exception:
-		L4l = None
-	skindatei = join(PLUGINPATH, "skin/%s/PFScatset.xml" % ("fHD" if DWIDE > 1300 else "HD"))
-	with open(skindatei) as tmpskin:
-		skin = tmpskin.read()
-
+	# the names and colors of the shifts and their picture for LCD4Linux, closes with True if they were saved
 	def __init__(self, session):
-		self.schicht_colors = {"F": "#008B45", "S": "#FFD700", "N": "#3A5FCD", "fr": "#858585"}
-		l4l_sets = ("Off", "1", "1", "0", "80", "500", "100", "10", "On,Idle")
-		schicht = ("0", "0", "0")
-		configparser = ConfigParser()
-		configparser.read(CONFIGFILE)
-		if configparser.has_section("settings"):
-			if configparser.has_option("settings", "schicht_art"):
-				schicht = str(configparser.get("settings", "schicht_art")).split(",")
-				if len(schicht) < 3:
-					schicht.extend(("0", "0", "0")[len(schicht):])
-			if configparser.has_option("settings", "schicht_col"):
-				self.schicht_colors = eval(configparser.get("settings", "schicht_col"))
-			else:
-				self.schicht_colors = {"F": "#008B45", "S": "#FFD700", "N": "#3A5FCD", "fr": "#858585"}
-			if configparser.has_option("settings", "l4l_sets"):
-				l4l_sets = configparser.get("settings", "l4l_sets").split(":")
-			else:
-				l4l_sets = ("On", "1", "1", "0", "80", "500", "100", "10", "On,Idle", "0")
-		schicht_des = int(schicht[2])
-		if _("without text") not in self.schicht_colors:
-			self.schicht_colors[_("without text")] = "#858585"
-		if schicht_des and _("If description") not in self.schicht_colors:
-			self.schicht_colors[_("If description")] = "#858585"
-		elif schicht_des == 0 and _("If description") in self.schicht_colors:
-			del self.schicht_colors[_("If description")]
-		if _("unlisted") in self.schicht_colors:
-			del self.schicht_colors[_("unlisted")]
+		self.skin = loadSkin("PFScatset")
+		settings = Settings()
+		self.colors = settings.shiftColors()
+		self.colors.setdefault(_("without text"), SHIFTCOLOR)
+		if settings.shifts()[2]:
+			self.colors.setdefault(_("If description"), SHIFTCOLOR)
+		else:
+			self.colors.pop(_("If description"), None)
+		self.sets = settings.l4lSets()
 		Screen.__init__(self, session)
 		self.skinName = "PFS_categorie_conf5"
 		HelpableScreen.__init__(self)
-		self.setTitle(_("Setting shifts"))
-		self.list = []
+		self.setTitle(_("Shift settings"))
 		self["catmenu"] = List([])
 		self["catmenu"].style = "schicht"
-		self.idx = 0
-		self.lcl_sets2 = list(l4l_sets)
-		if len(self.lcl_sets2) == 9:
-			self.lcl_sets2.append("0")
-		#self.list=[]
 		self["key_green"] = Label(_("Save"))
 		self["key_red"] = Label(_("Cancel"))
 		self["key_yellow"] = Label(_("delete"))
 		self["key_blue"] = Label(_("New"))
-		self["OkCancelActions"] = HelpableActionMap(self, "OkCancelActions",
-		{
-				"cancel": (self.cancel, _("Cancel")),
-				"ok": (self.text, _("Edit selected option")),
+		self["OkCancelActions"] = HelpableActionMap(self, "OkCancelActions", {
+			"cancel": (self.cancel, _("Cancel")),
+			"ok": (self.edit, _("Edit selected option")),
 		})
-		self["ColorActions"] = HelpableActionMap(self, "ColorActions",
-		{
-				"green": (self.save, _("Save and exit")),
-				"red": (self.cancel, _("Cancel")),
-				"yellow": (self.del_entry, _("delete shift entry")),
-				"blue": (self.new_entry, _("Make new entry")),
+		self["ColorActions"] = HelpableActionMap(self, "ColorActions", {
+			"green": (self.save, _("Save and exit")),
+			"red": (self.cancel, _("Cancel")),
+			"yellow": (self.deleteShift, _("delete shift entry")),
+			"blue": (self.newShift, _("Make new entry")),
 		})
-		self["catmenu"].onSelectionChanged.append(self.changed)
-		self.onLayoutFinish.append(self.load_list)
-#		"blue": (self.colors,_("Open color list")),
+		self["catmenu"].onSelectionChanged.append(self.showKeys)
+		self.onClose.append(self.cleanup)
+		self.onLayoutFinish.append(self.showList)
 
-	def changed(self):
-		if self["catmenu"].getCurrent()[4] == "sch_col":
-			self["key_yellow"].show()
-#			self["pic_yellow"].show()
-			self["key_blue"].show()
-#		self["pic_blue"].show()
-		else:
-			self["key_yellow"].hide()
-#			self["pic_yellow"].hide()
-#		self["pic_blue"].hide()
-			self["key_blue"].hide()
+	def cleanup(self):
+		self["catmenu"].onSelectionChanged.remove(self.showKeys)
 
-	def load_list(self):
-		liste = []
-		self.farb_start = 2
-		txtcol = "#ffffff"
-		bgcol = "#000000"
-		txtcol = int(txtcol.lstrip('#'), 16)
-		bgcol = None  # int(bgcol.lstrip('#'), 16)
-		liste.append((" >> " + _("Shift colors:"), "", txtcol, bgcol, "sch_col", ""))
-		colb = []
-		for key, v in self.schicht_colors.items():
-			if key not in colb:
-				colb.append(key)
-				liste.append((key, "", txtcol, int(v.lstrip('#'), 16), "sch_col", (key, v)))
-				#res=(" text",x[2],txtcol,bgcol,x)
-		if L4l:
-			# an/aus,lcd,screen,pos,size,breit,hoch,abstand,onidle
-			liste.append((" ", "", txtcol, bgcol, "", ""))
-			liste.append((_(" >> l4l-Grafik:"), "", txtcol, bgcol, ""))
-			liste.append((_("Show in LCD"), self.lcl_sets2[0], txtcol, bgcol, 0))
-			liste.append((_("LCD"), self.lcl_sets2[1], txtcol, bgcol, 1))
-			liste.append((_("Screen"), self.lcl_sets2[2], txtcol, bgcol, 2))
-			liste.append((_("Mode"), self.lcl_sets2[8], txtcol, bgcol, 8))
-			liste.append((_("Widht total"), self.lcl_sets2[5], txtcol, bgcol, 5))
-			liste.append((_("High total"), self.lcl_sets2[6], txtcol, bgcol, 6))
-			liste.append((_("Distance from top (pixel)"), self.lcl_sets2[3], txtcol, bgcol, 3))
-			liste.append((_("Distance from left (%)"), self.lcl_sets2[9], txtcol, bgcol, 9))
-			liste.append((_("Size for a single"), self.lcl_sets2[4], txtcol, bgcol, 4))
-			liste.append((_("distance between"), self.lcl_sets2[7], txtcol, bgcol, 7))
-		self["catmenu"].setList(liste)
+	def showList(self):
+		# (text, value, text color, background, name of a shift, option of the picture)
+		white = 0xffffff
+		lines = [(" >> " + _("Shift colors:"), "", white, None, None, None)]
+		lines += [(name, "", white, colorValue(color), name, None) for name, color in self.colors.items()]
+		if hasL4L:
+			def number(index, text, title):
+				return text, self.sets[index], white, None, None, (index, title, None)
 
-	def colors(self):
-		farb = self["catmenu"].getCurrent()[5][1]
-		farb = int(farb.lstrip('#'), 16)
-		self.t_farb1 = int("#000000".lstrip('#'), 16)
-		self.t_farb2 = None  # int(bg_col.lstrip('#'), 16)
-		self.session.openWithCallback(self.sch_col_set, color_select, farb, self.t_farb1, self.t_farb2, self["catmenu"].getCurrent()[5][0])
+			def choice(index, text, title, values):
+				return text, next((x[0] for x in values if x[1] == self.sets[index]), self.sets[index]), white, None, None, (index, title, values)
 
-	def sch_col_set(self, answer=None):
-		if answer:
-			if str(self["catmenu"].getCurrent()[4]) == "sch_col":
-				#global schicht_colors
-				self.schicht_colors[self["catmenu"].getCurrent()[0]] = answer.lstrip('#')
-			self.load_list()
+			modes = [(x, x) for x in ("On", "Idle", "Media", "On,Media", "Idle,Media", "On,Idle", "On,Idle,Media")]
+			lines += [
+				(" ", "", white, None, None, None),
+				(_(" >> LCD4Linux picture:"), "", white, None, None, None),
+				choice(0, _("Show in LCD"), _("Show on LCD"), [(_("activate"), "On"), (_("deactivate"), "Off")]),
+				choice(1, _("LCD"), _("Select the LCD"), [(f"LCD {x}", str(x)) for x in (1, 2, 3)]),
+				number(2, _("Screen"), _("Set number for screen")),
+				choice(8, _("Mode"), _("Select the Mode(s)"), modes),
+				number(5, _("Total width"), _("Set total width")),
+				number(6, _("Total height"), _("Set total height")),
+				number(3, _("Distance from top (pixel)"), _("Set Distance from top in pixel")),
+				number(9, _("Distance from left (%)"), _("Set Distance from left (%)")),
+				number(4, _("Size for a single"), _("Set Size for a single")),
+				number(7, _("distance between"), _("Set distance between")),
+			]
+		index = self["catmenu"].getIndex() or 0
+		self["catmenu"].setList(lines)
+		self["catmenu"].setIndex(min(index, len(lines) - 1))
+		self.showKeys()
 
-	def text(self):
-		if self["catmenu"].getCurrent()[4] == "sch_col":
-			self.colors()
-		elif self["catmenu"].getCurrent()[0].strip() != "":
-			auswahl = self["catmenu"].getCurrent()[0]
-			if auswahl == _("Show in LCD"):
-				self.session.openWithCallback(self.choice_back, ChoiceBox, title=_("Show on LCD"), list=((_("activate"), "On"), (_("deactivate"), "Off")))
-			elif auswahl == _("LCD"):
-				self.session.openWithCallback(self.choice_back, ChoiceBox, title=_("Select the LCD"), list=(("1", "LCD 1"), ("LCD 2", "2"), ("LCD 3", "3")))
-			elif auswahl == _("Screen"):
-				self.session.openWithCallback(self.texteingabeFinished, InputBox, title=(_("Set number for screen")), text=self.lcl_sets2[2], maxSize=False, type=Input.NUMBER)
-			elif auswahl == _("Mode"):
-				self.session.openWithCallback(self.choice_back, ChoiceBox, title=_("Select the Mode(s)"), list=(("On", "On"), ("Idle", "Idle"), ("Media", "Media"), ("On,Media", "On,Media"), ("Idle,Media", "Idle,Media"), ("On,Idle", "On,Idle"), ("On,Idle,Media", "On,Idle,Media")))
-			elif auswahl == _("Widht total"):
-				self.session.openWithCallback(self.texteingabeFinished, InputBox, title=(_("Set Widht total")), text=self.lcl_sets2[5], maxSize=False, type=Input.NUMBER)
-			elif auswahl == _("High total"):
-				self.session.openWithCallback(self.texteingabeFinished, InputBox, title=(_("Set High total")), text=self.lcl_sets2[4], maxSize=False, type=Input.NUMBER)
-			elif auswahl == _("Distance from left (%)"):
-				self.session.openWithCallback(self.texteingabeFinished, InputBox, title=(_("Set Distance from left (%)")), text=self.lcl_sets2[9], maxSize=False, type=Input.NUMBER)
-			elif auswahl == _("Distance from top (pixel)"):
-				self.session.openWithCallback(self.texteingabeFinished, InputBox, title=(_("Set Distance from top in pixel")), text=self.lcl_sets2[3], maxSize=False, type=Input.NUMBER)
-			elif auswahl == _("Size for a single"):
-				self.session.openWithCallback(self.texteingabeFinished, InputBox, title=(_("Set Size for a single")), text=self.lcl_sets2[4], maxSize=False, type=Input.NUMBER)
-			elif auswahl == _("distance between"):
-				self.session.openWithCallback(self.texteingabeFinished, InputBox, title=(_("Set distance between")), text=self.lcl_sets2[7], maxSize=False, type=Input.NUMBER)
+	def showKeys(self):
+		current = self["catmenu"].getCurrent()
+		self["key_yellow"].setText(_("delete") if current and current[4] else "")
 
-	def choice_back(self, answer=None):
-		if answer:
-			self.lcl_sets2[self["catmenu"].getCurrent()[4]] = answer[1]
-			self.load_list()
+	def edit(self):
+		current = self["catmenu"].getCurrent()
+		name, option = current[4], current[5]
+		if name:
+			def colorSelected(color):
+				if color:
+					self.colors[name] = color
+					self.showList()
 
-	def texteingabeFinished(self, answer=None):
-		if answer:
-			self.lcl_sets2[self["catmenu"].getCurrent()[4]] = answer
-			self.load_list()
+			self.session.openWithCallback(colorSelected, color_select, self.colors[name], name)
+		elif option:
+			index, title, values = option
 
-	def del_entry(self):
-		if self["catmenu"].getCurrent()[4] == "sch_col":
-			x = self["catmenu"].getCurrent()[5]
-			del self.schicht_colors[x[0]]
-			self.load_list()
+			def back(value):
+				value = value[1] if isinstance(value, tuple) else (value or "").strip()
+				if value and (values or value.isdigit()):
+					self.sets[index] = value
+					self.showList()
 
-	def new_entry(self):
-		self.session.openWithCallback(self.new_entry2, VirtualKeyBoard, title=_("New entry"), text="")
-
-	def new_entry2(self, answer):
-		if answer:
-			if answer not in self.schicht_colors:
-				self.schicht_colors[answer.strip()] = "858585"
-				self.load_list()
+			if values:
+				self.session.openWithCallback(back, ChoiceBox, title=title, list=values)
 			else:
-				self.session.open(MessageBox, "entry already exists", type=MessageBox.TYPE_ERROR)
+				self.session.openWithCallback(back, InputBox, title=title, text=self.sets[index], maxSize=False, type=Input.NUMBER)
+
+	def deleteShift(self):
+		name = self["catmenu"].getCurrent()[4]
+		if name:
+			del self.colors[name]
+			self.showList()
+
+	def newShift(self):
+		def back(name):
+			name = (name or "").strip()
+			if name in self.colors:
+				self.session.open(MessageBox, _("entry already exists"), type=MessageBox.TYPE_ERROR)
+			elif name:
+				self.colors[name] = SHIFTCOLOR
+				self.showList()
+
+		self.session.openWithCallback(back, VirtualKeyBoard, title=_("New entry"), text="")
 
 	def save(self):
-		configparser2 = ConfigParser()
-		configparser2.read(CONFIGFILE)
-		if not configparser2.has_section("settings"):
-			configparser2.add_section("settings")
-		configparser2.set("settings", "schicht_col", str(self.schicht_colors))
-		if L4l:
-			configparser2.set("settings", "l4l_sets", ':'.join(map(str, self.lcl_sets2)))
-		fp = open(CONFIGFILE, "w")
-		configparser2.write(fp)
-#        if L4l:
-#            from .PFSpaint import mspFS_paint
-#            mspFS_paint(l4l_sets)
-		self.close()
+		values = {"schicht_col": self.colors}
+		if hasL4L:
+			values["l4l_sets"] = ":".join(self.sets)
+		saveSettings(values)
+		self.close(True)
 
 	def cancel(self):
-		self.close()
+		self.close(False)

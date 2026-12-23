@@ -1,11 +1,11 @@
 <!-- PlanerFS calendar -->
-<screen name="PlanerFS7" position="center,center" size="1240,620" title="PlanerFS" backgroundColor="#20343c4f" flags="wfNoBorder" >
+<screen name="PlanerFS7" position="center,center" size="1240,620" title="PlanerFS" backgroundColor="#20343c4f" flags="wfNoBorder" resolution="1280,720">
 	<widget name="kal_num" position="8,0" size="80,40" halign="left" valign="center" zPosition="1" font="Regular;24" foregroundColor="#FFFFFF" backgroundColor="#000000" />
 	<widget name="titel" position="0,0" size="1240,40" halign="center" valign="center" zPosition="1" font="Regular;24" foregroundColor="#FFFFFF" backgroundColor="#000000" />
-	<widget name="datum" position="640,0" size="300,40" halign="right" valign="center" zPosition="4" font="Regular;22" foregroundColor="#FFFFFF" backgroundColor="#000000" />
-	<widget name="greena_1" pixmap="/usr/lib/enigma2/python/Plugins/Extensions/PlanerFS/skin/gra.png" position="450,55" zPosition="4" size="24,24" transparent="1" alphatest="on" />
-	<widget name="greena_2" pixmap="/usr/lib/enigma2/python/Plugins/Extensions/PlanerFS/skin/gra.png" position="580,55" zPosition="4" size="24,24" transparent="1" alphatest="on" />
-	<widget name="errs" pixmap="/usr/lib/enigma2/python/Plugins/Extensions/PlanerFS/skin/errs.png" position="20,52" zPosition="4" size="27,27" transparent="1" alphatest="on" />
+	<widget name="datum" position="932,0" size="300,40" halign="right" valign="center" zPosition="4" font="Regular;22" foregroundColor="#FFFFFF" backgroundColor="#000000" />
+	<widget name="greena_1" pixmap="/usr/lib/enigma2/python/Plugins/Extensions/PlanerFS/skin/gra.png" position="450,55" zPosition="4" size="24,24" transparent="1" alphatest="on" scale="1" />
+	<widget name="greena_2" pixmap="/usr/lib/enigma2/python/Plugins/Extensions/PlanerFS/skin/gra.png" position="580,55" zPosition="4" size="24,24" transparent="1" alphatest="on" scale="1" />
+	<widget name="errs" pixmap="/usr/lib/enigma2/python/Plugins/Extensions/PlanerFS/skin/errs.png" position="20,52" zPosition="4" size="27,27" transparent="1" alphatest="on" scale="1" />
 	<widget name="help" position="10,88" zPosition="15" size="940,520" font="Regular;24"/>
 	<widget name="list_titel" position="530,50" size="690,28" font="Regular;22" foregroundColor="#FFFFFF" zPosition="3" halign="center" valign="center" backgroundColor="#20343c4f" />
 	<widget source="event_list" render="Listbox" position="530,88" size="690,300" zPosition="12" scrollbarMode="showOnDemand" backgroundColor="#20343c4f" foregroundColor="#FFFFFF" enableWrapAround="1" >
@@ -13,11 +13,11 @@
 			{"templates":
 				{"default": (30,
 					[
-					MultiContentEntryText(pos = (10, 0), size = (685, 30), font=0, flags = RT_HALIGN_LEFT|RT_VALIGN_CENTER, text = 0,color=MultiContentTemplateColor(1)), # index 0: text
+					MultiContentEntryText(pos = (10, 0), size = (675, 30), font=0, flags = RT_HALIGN_LEFT|RT_VALIGN_CENTER, text = 0,color=MultiContentTemplateColor(1)), # index 0: text
 					],True),
 					"notselected": (30,
 					[
-					MultiContentEntryText(pos = (10, 0), size = (685, 30), font=0, flags = RT_HALIGN_LEFT|RT_VALIGN_CENTER, text = 0,color=MultiContentTemplateColor(1)), # index 0: text
+					MultiContentEntryText(pos = (10, 0), size = (675, 30), font=0, flags = RT_HALIGN_LEFT|RT_VALIGN_CENTER, text = 0,color=MultiContentTemplateColor(1)), # index 0: text
 					],False)
 					},	"fonts": [gFont("Regular", 22),gFont("Regular", 28)], "itemHeight": 30
 			}
@@ -43,7 +43,7 @@
 		<convert type="TemplatedMultiContent">
 			{"template":
 				[
-				MultiContentEntryText(pos = (0, 0), size = (55, 50), font=0, flags = RT_HALIGN_CENTER|RT_VALIGN_CENTER, text = 0, border_width = 2,border_color = 0x000000,backcolor=0x000000),
+				MultiContentEntryText(pos = (0, 0), size = (55, 50), font=0, flags = RT_HALIGN_CENTER|RT_VALIGN_CENTER, text = 0, border_width = 2,border_color = 0x000000,backcolor=MultiContentTemplateColor(1), color=MultiContentTemplateColor(2)),
 				], "fonts": [gFont("Regular", 25),gFont("Regular", 28)], "itemHeight": 50, "selectionEnabled": False
 			}
 		</convert>
@@ -83,7 +83,7 @@
 			}
 		</convert>
 	</widget>
-	<widget name="description" position="10,450" size="920,120" font="Regular;20" foregroundColor="#FFFFFF" backgroundColor="#20343c4f" zPosition="3" halign="left" />
+	<widget name="description" position="10,450" size="920,122" font="Regular;18" foregroundColor="#FFFFFF" backgroundColor="#20343c4f" zPosition="3" halign="left" />
 	<eLabel name="red" position="5,580" size="8,40" backgroundColor="red" zPosition="1" />
 	<eLabel name="green" position="205,580" size="8,40" backgroundColor="green" zPosition="1" />
 	<eLabel name="yellow" position="405,580" size="8,40" backgroundColor="yellow" zPosition="1" />
@@ -92,7 +92,7 @@
 	<widget name="key_green" position="220,587" zPosition="1" size="120,25" font="Regular;18" foregroundColor="#FFFFFF" backgroundColor="#20343c4f" halign="left" transparent="1" />
 	<widget name="key_yellow" position="420,587" zPosition="1" size="120,25" font="Regular;18" foregroundColor="#FFFFFF" backgroundColor="#20343c4f" halign="left" transparent="1" />
 	<widget name="key_blue" position="620,587" zPosition="1" size="120,25" font="Regular;18" foregroundColor="#FFFFFF" backgroundColor="#20343c4f" halign="left" transparent="1" />
-	<ePixmap pixmap="skin_default/buttons/key_menu.png" position="1205,585" zPosition="2" size="40,40" transparent="1" alphatest="on" />
+	<ePixmap pixmap="skin_default/buttons/key_menu.png" position="1195,577" zPosition="2" size="40,40" transparent="1" alphatest="on" scale="1" />
 <!-- background and lines -->
 	<eLabel position="528,84" size="708,354" zPosition="2" backgroundColor="#bbbbbb" />
 	<eLabel position="530,86" size="704,350" zPosition="2" backgroundColor="#20343c4f" />

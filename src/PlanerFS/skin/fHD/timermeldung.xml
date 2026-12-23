@@ -1,6 +1,6 @@
 <!--for class Timermeldung -->
-<screen name="Timermeldung" position="30,30" size="375,208" title=" " flags="wfNoBorder">
-	<widget name="text1" position="45,15" zPosition="15" size="352,45" font="Regular;33" valign="center" halign="center" foregroundColor="#FFEA00" backgroundColor="#FFEA00" transparent="1" />
-	<ePixmap pixmap="/usr/lib/enigma2/python/Plugins/Extensions/PlanerFS/PFStimer.png" position="0,0" size="375,208" transparent="1" alphatest="on" />
+<screen name="Timermeldung" position="30,30" size="375,208" title=" " flags="wfNoBorder" resolution="1920,1080">
+	<widget name="text1" position="52,15" zPosition="15" size="292,45" font="Regular;33" valign="center" halign="center" foregroundColor="#FFEA00" backgroundColor="#FFEA00" transparent="1" />
+	<ePixmap pixmap="/usr/lib/enigma2/python/Plugins/Extensions/PlanerFS/PFStimer.png" position="0,0" size="375,208" transparent="1" alphatest="on" scale="1" />
 	<widget name="text2" zPosition="14" position="22,60" size="315,120" font="Regular;30" valign="center" halign="center" foregroundColor="#FFEA00" backgroundColor="#C10000" />
 </screen>

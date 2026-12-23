@@ -2,15 +2,16 @@
 <!--for class PFS_edit_Termin -->
 <!--for class PFS_edit_cards -->
 <!--for class PlanerFSonline_files -->
-<screen name="PFSconf" title="" position="center,center" size="1200,930">
+<screen name="PFSconf" title="" position="center,center" size="1200,930" resolution="1920,1080">
 	<eLabel name="red" position="7,0" size="12,60" backgroundColor="red" zPosition="1" />
 	<eLabel name="green" position="307,0" size="12,60" backgroundColor="green" zPosition="1" />
 	<eLabel name="yellow" position="607,0" size="12,60" backgroundColor="yellow" zPosition="1" />
 	<eLabel name="blue" position="907,0" size="12,60" backgroundColor="blue" zPosition="1" />
-	<widget name="key_red" position="30,10" zPosition="1" size="300,36" valign="center" halign="left" font="Regular;30" transparent="1" foregroundColor="white" shadowColor="black" shadowOffset="-1,-1" />
-	<widget name="key_green" position="330,10" zPosition="1" size="300,36" valign="center" halign="left" font="Regular;30" transparent="1" foregroundColor="white" shadowColor="black" shadowOffset="-1,-1" />
-	<widget name="key_yellow" position="630,10" zPosition="1" size="300,36" valign="center" halign="left" font="Regular;30" transparent="1" foregroundColor="white" shadowColor="black" shadowOffset="-1,-1" />
-	<widget name="key_blue" position="930,10" zPosition="1" size="300,36" valign="center" halign="left" font="Regular;30" transparent="1" foregroundColor="white" shadowColor="black" shadowOffset="-1,-1" />
+	<widget name="key_red" position="30,10" zPosition="1" size="270,36" valign="center" halign="left" font="Regular;30" transparent="1" foregroundColor="white" shadowColor="black" shadowOffset="-1,-1" />
+	<widget name="key_green" position="330,10" zPosition="1" size="270,36" valign="center" halign="left" font="Regular;30" transparent="1" foregroundColor="white" shadowColor="black" shadowOffset="-1,-1" />
+	<widget name="key_yellow" position="630,10" zPosition="1" size="270,36" valign="center" halign="left" font="Regular;30" transparent="1" foregroundColor="white" shadowColor="black" shadowOffset="-1,-1" />
+	<widget name="key_blue" position="930,10" zPosition="1" size="270,36" valign="center" halign="left" font="Regular;30" transparent="1" foregroundColor="white" shadowColor="black" shadowOffset="-1,-1" />
 	<widget name="config" position="7,75" size="1185,780" scrollbarMode="showOnDemand" itemHeight="39" font="Regular;30" />
+	<widget name="HelpWindow" position="0,928" size="1,1" transparent="1" />
 	<widget name="help" position="7,863" size="1185,60" font="Regular;30" foregroundColor="#000000" backgroundColor="#C0D7FF" valign="center" halign="center" />
 </screen>

@@ -1,0 +1,8 @@
+<!--for class PFS_show_we -->
+<screen name="PFS_alarm_setup" position="center,center" size="600,180" title="PlanerFS" resolution="1920,1080">
+	<eLabel name="red" position="15,120" size="12,45" backgroundColor="red" zPosition="1" />
+	<widget name="key_red" position="37,120" zPosition="1" size="225,45" valign="center" halign="left" font="Regular;31" transparent="1" foregroundColor="white" />
+	<eLabel name="green" position="307,120" size="12,45" backgroundColor="green" zPosition="1" />
+	<widget name="key_green" position="330,120" zPosition="1" size="225,45" valign="center" halign="left" font="Regular;31" transparent="1" foregroundColor="white" />
+	<widget name="config" position="15,12" size="570,96" itemHeight="48" font="Regular;31" scrollbarMode="showOnDemand" />
+</screen>

@@ -955,8 +955,8 @@ EMAIL;TYPE=INTERNET:test@home.de
 VERSION:3.0
 END:VCARD
 BEGIN:VCARD
-N:Ã–tto, Other
-FN:Ã–tto Other
+N:Ötto, Other
+FN:Ötto Other
 ADR;HOME:;;Testrasse 7;Testdorf;;89601;
 EMAIL;TYPE=INTERNET:oetto@other.el
 VERSION:3.0

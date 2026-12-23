@@ -1,26 +1,26 @@
 <!--for class startscreen -->
-<screen name="startscreen8" position="center,center" size="950,900" title="" flags="wfNoBorder" >
-	<ePixmap pixmap="/usr/lib/enigma2/python/Plugins/Extensions/PlanerFS/skin/fHD/PFSbg.png" position="0,0" size="950,900" transparent="1" alphatest="on" />
+<screen name="startscreen8" position="center,center" size="950,900" title="" flags="wfNoBorder" resolution="1920,1080">
+	<ePixmap pixmap="/usr/lib/enigma2/python/Plugins/Extensions/PlanerFS/skin/fHD/PFSbg.png" position="0,0" size="950,900" transparent="1" alphatest="on" scale="1" />
 	<widget name="version" font="Regular;35" zPosition="3" position="0,850" size="90,40" valign="center" halign="center" foregroundColor="#AF8B4D" transparent="1"  />
 	<widget name="titel" font="Regular;32" zPosition="2" position="115,17" size="596,40" foregroundColor="#000000" backgroundColor="#ffffff" transparent="0"  />
 	<widget name="dat1" position="540,17" size="355,40" font="Regular;32" foregroundColor="#000000" zPosition="3" halign="right" backgroundColor="#ffffff" transparent="0" />
 	<!-- 0=text 1, 1=text2, 2=text1 and text 2 with tab, 3=textcolor, 4=backcolor -->
-	<widget source="listlabel" render="Listbox" position="110,55" size="785,775" zPosition="4" scrollbarMode="showNever" enableWrapAround="1" >
+	<widget source="listlabel" render="Listbox" position="110,55" size="785,700" zPosition="4" scrollbarMode="showNever" enableWrapAround="1" >
 		<convert type="TemplatedMultiContent">
 			{"templates":
-				{"default": (36,
+				{"default": (35,
 					[
-					MultiContentEntryText(pos=(0,0), size=(800, 50), font=0, backcolor=MultiContentTemplateColor(4)),
-					MultiContentEntryText(pos=(10,3), size=(600, 50), font=0, flags=RT_HALIGN_LEFT, text=0, color=MultiContentTemplateColor(3)),
-					MultiContentEntryText(pos=(200,3), size=(540, 50), font=0, flags=RT_HALIGN_LEFT, text=1, color=MultiContentTemplateColor(3)),
-					],False, "showNever"), "lines": (36,
+					MultiContentEntryText(pos=(0, 0), size=(785, 35), font=0, backcolor=MultiContentTemplateColor(4)),
+					MultiContentEntryText(pos=(10, 0), size=(775, 35), font=0, flags=RT_HALIGN_LEFT, text=0, color=MultiContentTemplateColor(3)),
+					MultiContentEntryText(pos=(200, 0), size=(585, 35), font=0, flags=RT_HALIGN_LEFT, text=1, color=MultiContentTemplateColor(3)),
+					],False, "showNever"), "lines": (35,
 					[
-					MultiContentEntryText(pos=(0,0), size=(800,50), font=0, backcolor=MultiContentTemplateColor(4)),
-					MultiContentEntryText(pos=(10,3), size=(600,48), font=0, flags=RT_HALIGN_LEFT, text=0, color=MultiContentTemplateColor(3)),
-					MultiContentEntryText(pos=(240,3), size=(540,48), font=0, flags=RT_HALIGN_LEFT, text=1, color=MultiContentTemplateColor(3)),
-					MultiContentEntryText(pos=(8,49), size=(780,1), font=0, backcolor=0x707070),
+					MultiContentEntryText(pos=(0, 0), size=(785, 35), font=0, backcolor=MultiContentTemplateColor(4)),
+					MultiContentEntryText(pos=(10, 0), size=(775, 35), font=0, flags=RT_HALIGN_LEFT, text=0, color=MultiContentTemplateColor(3)),
+					MultiContentEntryText(pos=(200, 0), size=(585, 35), font=0, flags=RT_HALIGN_LEFT, text=1, color=MultiContentTemplateColor(3)),
+					MultiContentEntryText(pos=(8, 34), size=(770, 1), font=0, backcolor=0x707070),
 					],False, "showNever")
-				},	"fonts": [gFont("Regular", 30)], "itemHeight": 36
+				},	"fonts": [gFont("Regular", 28)], "itemHeight": 35
 			}
 		</convert>
 	</widget>

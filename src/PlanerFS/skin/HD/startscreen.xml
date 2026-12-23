@@ -1,30 +1,30 @@
 <!--for class startscreen -->
-<screen name="startscreen8" position="center,center" size="750,630" title="" flags="wfNoBorder" >
-	<ePixmap pixmap="/usr/lib/enigma2/python/Plugins/Extensions/PlanerFS/skin/HD/PFSbg.png" position="0,0" size="750,630" transparent="1" alphatest="on" />
+<screen name="startscreen8" position="center,center" size="750,630" title="" flags="wfNoBorder" resolution="1280,720">
+	<ePixmap pixmap="/usr/lib/enigma2/python/Plugins/Extensions/PlanerFS/skin/HD/PFSbg.png" position="0,0" size="750,630" transparent="1" alphatest="on" scale="1" />
 	<widget name="version" font="Regular;22" zPosition="3" position="0,580" size="70,30" valign="center" halign="center" foregroundColor="#AF8B4D" transparent="1"  />
 	<widget name="titel" font="Regular;22" zPosition="2" position="95,15" size="300,35" foregroundColor="#000000" backgroundColor="#ffffff" transparent="0"  />
 	<widget name="dat1" position="350,15" size="350,35" font="Regular;22" foregroundColor="#000000" zPosition="3" halign="right" backgroundColor="#ffffff" transparent="0" />
 	<!-- 0=text 1, 1=text2, 2=text1 and text 2 with tab, 3=textcolor, 4=backcolor -->
-	<widget source="listlabel" render="Listbox" position="94,50" size="610,535" zPosition="3" scrollbarMode="showNever" enableWrapAround="1" >
+	<widget source="listlabel" render="Listbox" position="94,50" size="610,500" zPosition="3" scrollbarMode="showNever" enableWrapAround="1" >
 		<convert type="TemplatedMultiContent">
 			{"templates":
-				{"default": (30,
+				{"default": (25,
 					[
-					MultiContentEntryText(pos = (0, 0), size = (720, 35), font=0, backcolor =MultiContentTemplateColor(4)),
-					MultiContentEntryText(pos = (10, 3), size = (400, 32), font=0, flags = RT_HALIGN_LEFT, text = 0,color=MultiContentTemplateColor(3)),
-					MultiContentEntryText(pos = (180, 3), size = (540, 35), font=0, flags = RT_HALIGN_LEFT, text = 1,color=MultiContentTemplateColor(3)),
-					],False, "showNever"), "lines": (30,
+					MultiContentEntryText(pos=(0, 0), size=(605, 25), font=0, backcolor =MultiContentTemplateColor(4)),
+					MultiContentEntryText(pos=(10, 0), size=(595, 25), font=0, flags = RT_HALIGN_LEFT, text = 0,color=MultiContentTemplateColor(3)),
+					MultiContentEntryText(pos=(180, 0), size=(425, 25), font=0, flags = RT_HALIGN_LEFT, text = 1,color=MultiContentTemplateColor(3)),
+					],False, "showNever"), "lines": (25,
 					[
-					MultiContentEntryText(pos = (0, 0), size = (720, 35), font=0, backcolor =MultiContentTemplateColor(4)),
-					MultiContentEntryText(pos = (10, 3), size = (400, 33), font=0, flags = RT_HALIGN_LEFT, text = 0,color=MultiContentTemplateColor(3)),
-					MultiContentEntryText(pos = (180, 3), size = (540, 33), font=0, flags = RT_HALIGN_LEFT, text = 1,color=MultiContentTemplateColor(3)),
-					MultiContentEntryText(pos = (5, 34), size = (720, 1), font=0, backcolor =0x707070),
+					MultiContentEntryText(pos=(0, 0), size=(605, 25), font=0, backcolor =MultiContentTemplateColor(4)),
+					MultiContentEntryText(pos=(10, 0), size=(595, 25), font=0, flags = RT_HALIGN_LEFT, text = 0,color=MultiContentTemplateColor(3)),
+					MultiContentEntryText(pos=(180, 0), size=(425, 25), font=0, flags = RT_HALIGN_LEFT, text = 1,color=MultiContentTemplateColor(3)),
+					MultiContentEntryText(pos=(5, 24), size=(600, 1), font=0, backcolor =0x707070),
 					],False, "showNever")
-				},	"fonts": [gFont("Regular", 20)], "itemHeight": 30
+				},	"fonts": [gFont("Regular", 19)], "itemHeight": 25
 			}
 		</convert>
 	</widget>
-	<widget name="countdown" position="94,555" size="610,45" zPosition="4" font="Regular;20" foregroundColor="#ffffff"  backgroundColor="#20343c4f"  valign="center" halign="center" transparent="0" />
+	<widget name="countdown" position="94,550" size="610,36" zPosition="4" font="Regular;20" foregroundColor="#ffffff"  backgroundColor="#20343c4f"  valign="center" halign="center" transparent="0" />
 	<eLabel name="green" position="255,590" size="8,30" backgroundColor="green" zPosition="2" />
 	<widget name="greentext" position="270,592" size="120,24" font="Regular;21" zPosition="3" valign="center" halign="left" foregroundColor="#000000" backgroundColor="#ffffff" transparent="0" />
 	<eLabel name="yellow" position="405,590" size="8,30" backgroundColor="yellow" zPosition="2" />
