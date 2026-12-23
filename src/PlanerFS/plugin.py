@@ -9,7 +9,8 @@
 
 # PYTHON IMPORTS
 from datetime import date, datetime, timedelta
-from os import makedirs
+from filecmp import cmp
+from os import makedirs, replace
 from os.path import exists, join
 from shutil import copyfile
 from time import strftime, time
@@ -24,9 +25,9 @@ from Tools.Notifications import AddNotification, AddNotificationWithCallback
 
 # PLUGIN IMPORTS
 # Only what the reminders need: this file is loaded at every start of the receiver, the screens when they are opened.
-from . import CONFIGPATH, ERRORLOG, ICSFILE, PLUGINPATH, VCFFILE, _, __version__  # for localized messages
+from . import CONFIGFILE, CONFIGPATH, ERRORLOG, ICSFILE, PLUGINPATH, VCFFILE, _, __version__  # for localized messages
 from .routines import calendarFiles, isSchoolHolidays, shiftDays, writeError
-from .settings import Settings, saveSettings
+from .settings import SECTION, Settings, readConfig, saveSettings
 from .termin import TerminList
 from .timer import Timer_dats
 
@@ -40,11 +41,21 @@ plfs_list = []  # the coming events, see termin.TerminList
 TIMEISSET = 1383701983  # An earlier time: the receiver has not got its time yet.
 
 
+def restoreFile(path, unused):
+	# The files belonged to the package up to version 1.0. The update removes them, opkg only leaves a copy of the changed ones.
+	backup = f"{path}-opkg.backup"
+	if exists(backup) and (not exists(path) or unused(path)):
+		replace(backup, path)
+
+
 def prepareFiles():
 	makedirs(CONFIGPATH, exist_ok=True)
+	restoreFile(CONFIGFILE, lambda path: not set(readConfig().options(SECTION)) - {"version"})
 	for name, path in (("sample.ics", ICSFILE), ("sample.vcf", VCFFILE)):
+		sample = join(PLUGINPATH, name)
+		restoreFile(path, lambda path, sample=sample: cmp(path, sample, shallow=False))
 		if not exists(path):
-			copyfile(join(PLUGINPATH, name), path)
+			copyfile(sample, path)
 	if Settings()["version"] != __version__:
 		saveSettings({"version": __version__})
 	with open(ERRORLOG, "w", encoding="utf-8") as f:

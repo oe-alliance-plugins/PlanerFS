@@ -51,4 +51,4 @@ def loadSkin(name):
 localeInit()
 language.addCallback(localeInit)
 
-__version__ = "10.1"
+__version__ = "10.2"
